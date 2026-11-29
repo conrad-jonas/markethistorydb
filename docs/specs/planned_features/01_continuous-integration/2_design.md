@@ -29,7 +29,7 @@ repositories they are free of charge.
 | **required check** | a check that must be green before the pull request can be merged |
 | **secret** | a value stored encrypted by GitHub (here the eodhd token), handed to a job as an environment variable and masked as `***` in its logs |
 | **environment** | a named set of secrets with rules, e.g. "only for the branch `main`"; a job gets those secrets only if it names the environment |
-| **`GITHUB_TOKEN`** | a token GitHub creates for every run, so that steps can talk to the repository (e.g. write annotations); it expires with the run |
+| **`GITHUB_TOKEN`** | a token GitHub creates for every run, so that steps can talk to the repository (e.g. fetch its code); it expires with the run |
 | **run summary** | a page of each run; Markdown that a step appends to the file named by `$GITHUB_STEP_SUMMARY` appears there |
 | **Dependabot** | a GitHub service that looks for newer versions of what the repository uses and opens pull requests that update them |
 
@@ -55,7 +55,7 @@ repositories they are free of charge.
   - no force pushes and no deletion of `main`.
 - **Secret and environment** (Settings → Environments → New environment): the environment
   `nightly` holds the secret `EODHD_API_TOKEN`, and its deployment rule allows the branch `main`
-  only. Only the jobs of `nightly.yml` name it (`environment: nightly`); a job of any other
+  only. Only the job *live* of `nightly.yml` names it (`environment: nightly`); a job of any other
   workflow, or on another branch, gets no token.
 - **`pull_request`, not `pull_request_target`:** both triggers react to pull requests.
   - `pull_request` runs the workflow as the pull request's branch defines it, and for a pull
@@ -68,15 +68,15 @@ repositories they are free of charge.
 - **Actions settings** (Settings → Actions → General):
   - "Require actions to be pinned to a full-length commit SHA" is on (section 6);
   - workflow permissions "Read repository contents": the `GITHUB_TOKEN` can't push code or change
-    settings. A workflow that needs more (e.g. to annotate pull requests) asks for it in a
-    `permissions:` block, for itself only.
+    settings. A workflow that needs more asks for it in a `permissions:` block, for itself
+    only.
 
 ## 3 Workflow `ci.yml`
 
 ### 3.1 What happens on a pull request
 
 1. A branch is pushed and a pull request opened for it, or the branch gets more commits.
-2. GitHub starts `ci.yml`: ten jobs on fresh machines, in parallel. Each checks out the branch,
+2. GitHub starts `ci.yml`: nine jobs on fresh machines, in parallel. Each checks out the branch,
    installs uv, installs the locked dependencies and runs its command.
 3. The pull request shows one check per job. After a few minutes, all are green, or the red ones
    link to their log.
@@ -87,7 +87,7 @@ repositories they are free of charge.
 
 | Job | Runner | Python | Steps | Required |
 | --- | ------ | ------ | ----- | -------- |
-| unit | `ubuntu-latest`, `windows-latest` | 3.12, newest stable | `uv sync --locked`; `uv run pytest -m unit --cov` | yes (4 jobs) |
+| unit | `ubuntu-latest`, `windows-latest` | 3.12, the newest with an x.y.1 release | `uv sync --locked`; `uv run pytest -m unit --cov` | yes (4 jobs) |
 | integration | `ubuntu-latest` | 3.12 | `uv sync --locked`; `uv run pytest -m integration`; the fixture starts the container; then a step lists the QuestDB images on the runner and fails if a QuestDB container is left or the containers can't be listed (CI-T14) | yes |
 | build | `ubuntu-latest` | 3.12 | `uv build`; check the wheel's file list; install the wheel into a new environment; run `markethistorydb --help` and `python -m markethistorydb --help` | yes |
 | audit | `ubuntu-latest` | 3.12 | `uv export --locked --format requirements-txt`, without platform markers, piped into `pip-audit` | yes |
@@ -99,7 +99,7 @@ repositories they are free of charge.
   the code also runs on Windows (paths, time zones), Linux because servers and the container run
   it. With `fail-fast: false`, a failing job doesn't cancel the other three, so
   each combination shows its own result.
-- **Newest stable Python release:** one entry of the matrix, written out (e.g. `"3.14"`). It is
+- **Newest Python release:** one entry of the matrix, written out (e.g. `"3.14"`). It is
   raised by hand, in a pull request of its own, when a new Python version is out *and* has had its
   first bugfix release (x.y.1). New versions come out every October, and the packages this project
   depends on (pandas, psycopg's binary wheels, the QuestDB client) often need weeks to publish
@@ -309,10 +309,10 @@ instead of dropping, stay with `test-suite-hardening`.
 | -------- | ------ | ------ |
 | Repository visibility | public from the start | unlimited free Actions minutes; the license follows in `publishing-readiness` |
 | DG-9 (decision gate of `6_roadmap.md`: lock file and Python versions), lock file | `uv.lock` tracked | reproducible CI; library users still resolve against the ranges of `pyproject.toml` |
-| DG-9, Python versions | 3.12 and the newest stable release | covers the supported range at half the cost of every version |
+| DG-9, Python versions | 3.12 and the newest release that has had its first bugfix release | covers the supported range at half the cost of every version |
 | Integration database | testcontainers, override kept | same behaviour on any machine with Docker and in CI; the override keeps machines without Docker working |
 | Live tests | nightly with the token, refusals shown as "not checked" | provider changes are noticed within a day; a refused account must read neither as a failure nor as a pass |
-| Audit tool | `pip-audit` on the exported lock, installed from the `audit` dependency group | reads a requirements file, uses PyPI's advisory data; no account needed. The group puts the tool and its own dependencies in `uv.lock` with hashes, and Dependabot updates them |
+| Audit tool | `pip-audit` on the exported lock, installed from the `audit` dependency group | reads a requirements file, uses PyPI's advisory data; no account needed. The group puts the tool and its own dependencies in `uv.lock` with hashes, and `uv lock --upgrade` updates them with the other packages (section 6) |
 | Pinning of the GitHub actions | full commit SHA, Dependabot for updates | a tag can be moved to other code, a SHA can't (section 6) |
 
 ## 8 Implementation
@@ -330,7 +330,7 @@ request. Proposed issues, in this order:
 | 3 | `ci.yml`, `dependabot.yml`, pyright as dev dependency | no: merged locally |
 | 4 | Create the repository, push `main` and `v0.1.0`; ruleset; environment `nightly` with the secret | no: settings on GitHub; the first run of `ci.yml` starts with the push |
 | 5 | `nightly.yml` and `live_summary.py` with its unit tests; one manual run | yes |
-| 6 | Demonstration pull requests for the *ci* test cases (a failing test, coverage below 100 %, an outdated lock, a vulnerable pin), closed without merging | yes, not merged |
+| 6 | Demonstration pull requests for the *ci* test cases (a failing test, coverage below 100 %, an outdated lock, a vulnerable pin, a cancelled run, a failure against the newest QuestDB release), closed without merging | yes, not merged |
 | 7 | The merge into the global files (`1_constitution.md` 6.4): this feature's specification, design and test changes, with the *ci* test cases Implemented by the demonstration pull requests of issue 6 and the runs of issues 4 and 5 | yes |
 
 Issues 1 to 3 are done before the repository exists, so its first push already carries CI. The
