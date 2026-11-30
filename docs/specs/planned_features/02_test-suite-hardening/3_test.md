@@ -54,7 +54,7 @@ Implemented with the tests named here.
 | LOGGING-T03 | unit | `unit/utils/test_logger.py`: `test_a_line_has_the_documented_format`, `test_the_setup_logs_the_working_directory` |
 | QUALITY-T03 | unit | see above |
 
-The other 9 Missing test cases are left to the features named in `1_specs.md`, Scope.
+The other 8 Missing test cases are left to the features named in `1_specs.md`, Scope.
 
 ## Tests changed without a change of their test case
 

@@ -54,9 +54,9 @@ records the race without fixing it (decided on 2026-10-23), and adds the baselin
 - **Value semantics of fundamentals** (units, currencies, restatements): the code stores them as
   received and relies on none of them. No feature takes them up until `provider-interface` maps
   fields to concepts.
-- **The dependency audit and mutation testing,** which the shared gap row of `3_specs.md` 13.2
-  also names: `continuous-integration` (QA-11) and `release-1-0` (QA-15). COR-2, the failed
-  write after the deletion, stays with `point-in-time-fundamentals`.
+- **Mutation testing,** which the gap row on performance targets of `3_specs.md` 13.2 also
+  names: `release-1-0` (QA-15). COR-2, the failed write after the deletion, stays with
+  `point-in-time-fundamentals`.
 - **Existing databases:** none holds data worth keeping (2026-10-23), so the key change needs no
   migration. `setup` creates the tables with the new keys.
 
@@ -80,9 +80,6 @@ records the race without fixing it (decided on 2026-10-23), and adds the baselin
 | Change | ID | Specification | Satisfies |
 | ------ | -- | ------------- | --------- |
 | MODIFIED | CI-S09 | **Presentation of the live results:** the summary of the nightly run lists three groups: *passed*, *failed*, and *not checked*, with the reason for each test not checked. The log of the job that runs the live tests holds the same summary, so it can be read without the run's web page. A test the account can't run (the account is rejected, its calls are used up, or its plan doesn't cover the endpoint; PROVIDER-S22) is *not checked*, with the error type as reason, e.g. "account refused: DataLimitError". The run fails only when a test fails; tests not checked don't fail it. The tests that use the public demo token keep checking end-of-day bars, intraday bars and fundamentals however the account stands. | COR-17 |
-
-CI-S09 comes from `continuous-integration`, which isn't merged into `3_specs.md` yet; the item
-builds on its text in that feature's `1_specs.md` (`1_constitution.md` 6.7, "Across features").
 
 ### Performance baseline
 

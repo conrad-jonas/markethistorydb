@@ -45,8 +45,9 @@ Counts as collected on 2026-11-26 (643 in total, parametrised cases counted one 
   provider, a real database, and reading the result back. The closest are integration tests that
   run `Client` and `Fetcher` against the test QuestDB with a faked provider (chapters RUNS and
   CLIENT). Planned: an in-process test of the command line against the test QuestDB with a faked
-  provider, a smoke test of the installed console script (`test-suite-hardening`), and a nightly
-  end-to-end test against the real provider (`ingestion-efficiency`).
+  provider (`test-suite-hardening`) and a nightly end-to-end test against the real provider
+  (`ingestion-efficiency`). The installed console script is run by the *build* job of CI
+  (CI-T05).
 
 ### 1.2 Shared test support
 

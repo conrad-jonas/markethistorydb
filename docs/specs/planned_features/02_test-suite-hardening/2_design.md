@@ -19,12 +19,13 @@ No file under `src/` changes.
 ```toml
 [dependency-groups]
 dev = [
+    "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "pytest-socket>=0.8.1",
     "pytest-timeout>=2.4.0",
     "ruff>=0.16.7",
-    # pyright comes with continuous-integration
+    "testcontainers>=4.15.0",
 ]
 
 [tool.pytest.ini_options]

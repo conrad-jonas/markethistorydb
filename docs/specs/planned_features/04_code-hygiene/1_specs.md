@@ -23,8 +23,8 @@ Six small defects are known as well:
 - an up-to-date symbol is logged as having no data;
 - every request to eodhd opens a new connection.
 
-The refactorings of M2 are easier on clean code, and `continuous-integration` waits for this
-feature to make *lint* required.
+The refactorings of M2 are easier on clean code, and *lint* becomes a required check of CI only
+with this feature.
 
 Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 and 8):
 
@@ -111,7 +111,7 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 | Change | ID | Specification | Satisfies |
 | ------ | -- | ------------- | --------- |
 | ADDED | QUALITY-S11 | **Lint and format:** `ruff check` and `ruff format --check` pass on `src/` and `tests/` with the configuration in `pyproject.toml`: Python 3.12 as target, a line length of 120, ruff's default rules plus naming (`N`) and logging calls (`G`: values are passed as arguments, formatted only when a record is emitted). The date and time rules (`DTZ`) are off, since naive datetimes mean UTC (COR-10). Unused imports are allowed in `__init__.py` files until these declare `__all__` (`library-contract`). No file starts with a shebang. | QA-14, QA-4 |
-| MODIFIED | CI-S03 | Every pull request and every push to `main` runs these jobs; a newer push to the same branch cancels the run still going. **Required:** <br>• *unit*: `pytest -m unit --cov` on Linux and on Windows, each with Python 3.12 and the newest stable Python release, with the coverage gate of QUALITY-S02; <br>• *integration*: `pytest -m integration` on Linux with Python 3.12, against a QuestDB container (CI-S11); <br>• *build*: CI-S04; <br>• *audit*: CI-S05; <br>• *lint*: `ruff check` and `ruff format --check` (QUALITY-S11), with the findings also shown as annotations of the pull request. <br>**Reporting only:** *types* (`pyright`), whose findings appear as annotations of the pull request without failing it. | QA-4, QA-2, QA-7, QA-14 |
+| MODIFIED | CI-S03 | Every pull request and every push to `main` runs these jobs; a newer push to the same branch cancels the run still going. **Required:** <br>• *unit*: `pytest -m unit --cov` on Linux and on Windows, each with Python 3.12 and the newest Python release that has had its first bugfix release (x.y.1), with the coverage gate of QUALITY-S02; <br>• *integration*: `pytest -m integration` on Linux with Python 3.12, against a QuestDB container (CI-S11); <br>• *build*: CI-S04; <br>• *audit*: CI-S05; <br>• *lint*: `ruff check` and `ruff format --check` (QUALITY-S11), with the findings also shown as annotations of the pull request. <br>**Reporting only:** *types* (`pyright`), whose findings appear as annotations of the pull request without failing it. | QA-4, QA-2, QA-7, QA-14 |
 
 ## Requirement status after the merge
 

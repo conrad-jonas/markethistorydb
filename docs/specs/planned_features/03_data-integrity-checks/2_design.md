@@ -193,8 +193,8 @@ the account's token, which is refused on most nights.
 
 ### 4.4 The live summary in the job log
 
-The step "Summary" of the nightly job *live* (`continuous-integration`, design 4.3) pipes the
-Markdown of `live_summary.py` through `tee`, instead of appending it with `>>`:
+The step "Summary" of the nightly job *live* (`4_design.md` 16.4) pipes the Markdown of
+`live_summary.py` through `tee`, instead of appending it with `>>`:
 
 ```yaml
       - name: Summary
@@ -343,6 +343,6 @@ usable" needs a token that eodhd.com accepts, and until one is set, the record s
 - 15 (QUALITY): the baseline in the table of guarantees, with the recorded numbers of
   `baseline.json`.
 - Appendix A, the decision on deletions: the consequence gains the race.
-- Chapter "CI: continuous integration" (from `continuous-integration`), the live summary: the
-  Markdown goes to the job log as well (section 4.4).
+- 16.4 (CI, `nightly.yml`), the live summary: the Markdown goes to the job log as well (section
+  4.4).
 - No row of "Known limitations" is removed.
