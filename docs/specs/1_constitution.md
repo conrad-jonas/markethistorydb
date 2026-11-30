@@ -347,12 +347,14 @@ order. A feature may correct the files of a Ready feature, in a commit of its ow
 
 | Term | Meaning |
 | ---- | ------- |
+| **Action (GitHub)** | A reusable step of a GitHub workflow, published in a GitHub repository and used as `uses: owner/repo@ref`, e.g. `actions/checkout` (fetches the code) or `astral-sh/setup-uv` (installs uv). |
 | **Adapter / interface** | An *interface* (a Python `Protocol`) states what the rest of the code needs, e.g. "the daily bars of an instrument". An *adapter* implements it for a concrete technology, e.g. the eodhd provider or QuestDB storage. The rest of the code only knows the interface, so adapters can be swapped. Also called *ports and adapters* or *hexagonal architecture*. |
 | **Archive** | `docs/specs/archive/`: planned features that were merged into the global files, kept for their reasoning. |
 | **Backfill** | Loading a long stretch of history at once: the first load, or the reload after switching providers. The opposite of an *incremental* run. |
 | **Bitemporal** | Storing two kinds of time per fact: when it was true or reported (*valid time*, e.g. the filing date) and when it was stored (*system time*). Needed to answer "what did we know on date T?". |
 | **Canonical model** | The project's own data types and names (`Instrument`, `Bar`, `StatementFact`, …), independent of any provider's field names or codes. |
 | **Capability** | A coherent area of behaviour, e.g. price ingestion. It is a chapter of `3_specs.md`, `4_design.md` and `5_test.md`, and it gives specification and test IDs their prefix. |
+| **Check, required check** | The result of a job, shown as a green tick or a red cross on a pull request. A *required* check must be green before the pull request can be merged. |
 | **Composition root (`bootstrap`)** | The one place that creates the concrete objects (DB session, provider adapter, repositories) and hands them to the code that needs them. |
 | **Constitution** | This document (`1_constitution.md`): the project's principles and rules, which every change follows. |
 | **Corporate action** | An event that changes a share's price history: a split (e.g. 10:1) or a dividend. |
@@ -361,14 +363,19 @@ order. A feature may correct the files of a Ready feature, in a commit of its ow
 | **Data state** | The stored data as it was at one moment. A query pinned to a data state returns the same result later, whatever has been stored, corrected or removed since. |
 | **DDL / generated DDL** | Data Definition Language: the SQL that defines tables (`CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`). *Generated* DDL is produced by code from table definitions in Python, instead of being written by hand in `.sql` files. |
 | **DEDUP UPSERT KEYS** | A QuestDB table setting: a row whose key columns equal those of a stored row replaces it. It makes writes repeatable. |
+| **Dependabot** | A GitHub service that looks for newer versions of what the repository uses and opens pull requests that update them. |
 | **Designated timestamp** | The QuestDB column a table is sorted and partitioned by. Time-series features such as resampling and as-of joins need it. |
 | **Discovery** | Finding out what the database holds: which exchanges, instruments and time ranges. |
+| **Environment (GitHub)** | A named set of secrets with rules, e.g. "only for the branch `main`"; a job gets those secrets only if it names the environment. |
 | **Epic** | A planned feature seen as a unit of work; it is split into GitHub issues. |
 | **Feed** | The channel through which a provider delivers a series, e.g. eodhd's historical REST endpoint or its live WebSocket stream. One provider can have several feeds, and their data can differ, e.g. one trading venue instead of all. |
 | **FILL** | An option of QuestDB's resampling for buckets without data: leave them out (`NONE`), emit nulls (`NULL`), repeat the previous value (`PREV`), interpolate (`LINEAR`) or write a constant. |
+| **`GITHUB_TOKEN`** | A token GitHub creates for every workflow run, so that its steps can talk to the repository, e.g. to fetch its code; it expires with the run. |
 | **ILP / QWP** | *ILP* (InfluxDB Line Protocol) is the ingestion protocol the code uses today. *QWP* is QuestDB's newer protocol over WebSocket, used by the current Python client for both ingestion and queries. |
 | **Instrument** | A tradable listing, identified as symbol plus exchange, e.g. `AAPL.XNAS`. Today's code calls it a *symbol*. |
+| **Job** | A part of a workflow that runs on its own fresh runner; the jobs of one workflow run in parallel. |
 | **Lease** | A time-limited claim renewed by a heartbeat, e.g. "worker 7 runs fetches until 12:05:30". If the holder dies, the claim expires on its own. |
+| **Matrix** | One job definition that GitHub expands into several jobs, one per combination of values: two operating systems and two Python versions give four jobs. |
 | **MIC** | Market Identifier Code (ISO 10383), the standard exchange code, e.g. `XNAS` (NASDAQ), `XNYS` (NYSE), `ARCX` (NYSE Arca). |
 | **OpenAPI** | A machine-readable description of a REST API, from which documentation and clients in other languages are generated. |
 | **Planned feature** | A change described in `planned_features/<nn>_<feature>/`, or, before it is written, a row in `6_roadmap.md`: a new capability, or changes to existing ones. Usually epic-sized. |
@@ -376,8 +383,14 @@ order. A feature may correct the files of a Ready feature, in a commit of its ow
 | **Problem details** | A standard JSON format for HTTP error responses (RFC 9457). |
 | **Pure core** | The functions that only compute: values in, values out, with no network, database, clock or file access. The I/O code (the *shell*) gathers inputs, calls them and acts on the results. |
 | **Run ledger** | A small pure object that tracks one fetch run: successes, failures, the streak of consecutive failures, whether to abort, and the summary. |
+| **Run summary** | A page of each workflow run; Markdown that a step appends to the file named by `$GITHUB_STEP_SUMMARY` appears there. |
+| **Runner** | The machine a job runs on, provided by GitHub (`ubuntu-latest`, `windows-latest`); it starts empty and is thrown away after the job. |
+| **Secret** | A value stored encrypted by GitHub, e.g. the eodhd token, handed to a job as an environment variable and masked as `***` in its logs. |
 | **Spike** | A short, time-boxed experiment (usually under a day) that answers a technical question before a design is committed to. |
 | **Status quo** | The behaviour and design implemented today, described in `3_specs.md`, `4_design.md` and `5_test.md`. |
+| **Step** | One command of a job (`run: uv run pytest …`) or one action. |
 | **Survivorship bias** | The distortion caused by testing only on instruments that still exist today. The winners survive, so results look too good. |
+| **Trigger** | What starts a workflow: `pull_request` (a pull request is opened or gets new commits), `push` (commits arrive on a branch), `schedule` (a time) or `workflow_dispatch` (a "Run workflow" button on GitHub). |
 | **Universe** | The set of instruments a strategy may trade on a given date, e.g. "all active US common stocks on 2010-03-01". A *survivorship-free* universe includes instruments delisted since. |
 | **Watermark** | Per instrument and data kind, the point up to which the stored data is known to be complete. The next run starts there. |
+| **Workflow** | A YAML file in `.github/workflows/` that says when it runs (its triggers) and what it does (its jobs); this project has `ci.yml` and `nightly.yml`. |

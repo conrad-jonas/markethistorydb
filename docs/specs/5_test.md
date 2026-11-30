@@ -13,37 +13,40 @@ capability, in the order of `3_specs.md`. Planned test changes are in
 
 | Level | Directory | Tests | What it needs | What it checks |
 | ----- | --------- | ----- | ------------- | -------------- |
-| unit | `tests/unit/` | 530 | nothing: the provider API and the database are faked | logic, error handling, the SQL and requests that are sent |
-| integration | `tests/integration/` | 73 | a throwaway QuestDB | behaviour against a real database |
+| unit | `tests/unit/` | 552 | nothing: the provider API and the database are faked | logic, error handling, the SQL and requests that are sent |
+| integration | `tests/integration/` | 73 | a throwaway QuestDB: a container, or the instance the override names | behaviour against a real database |
 | live | `tests/live/` | 18 | network access; for some endpoints an `EODHD_API_TOKEN` | the contract of the real eodhd.com API |
 
-Counts as collected on 2026-10-17 (621 in total, parametrised cases counted one by one).
+Counts as collected on 2026-11-26 (643 in total, parametrised cases counted one by one).
 
 - **Markers:** `unit`, `integration` and `live` are registered in `pyproject.toml`. Each
   directory's `conftest.py` marks its tests, so `-m` selects a level.
 - **Commands:**
   - `uv run pytest -m unit --cov` runs the unit tests with the coverage gate: 100 % line and
-    branch coverage of `src/` (`fail_under = 100`).
+    branch coverage of `src/` and `.github/scripts/` (`fail_under = 100`).
   - `uv run pytest -m "not live"` runs unit and integration tests.
   - `uv run pytest` runs all three levels. Live tests run by default (QA-6 is Open).
 - **Integration tests** run against the QuestDB named by `QUESTDB_TEST_HOST`,
   `QUESTDB_TEST_PG_PORT` and `QUESTDB_TEST_HTTP_PORT` (optionally `QUESTDB_TEST_USER`,
-  `QUESTDB_TEST_PASSWORD`), from the environment or `.env`.
-  - They are skipped when the variables are unset or the instance cannot be reached within 2 s.
-  - They stop the whole run (exit code 3) if the test instance is the one the `QUESTDB_*`
+  `QUESTDB_TEST_PASSWORD`), from the environment or `.env`, if these are set. Otherwise they
+  start QuestDB 10.0.1 as a container for the session, if Docker answers (`QUESTDB_TEST_IMAGE`
+  names another image), and remove it afterwards (CI-S11).
+  - They are skipped with neither, or when the named instance cannot be reached within 2 s.
+  - They stop the whole run (exit code 3) if the named instance is the one the `QUESTDB_*`
     variables point the application to, because every test drops all tables (QA-3).
   - Each test starts on empty tables (`fresh_db` runs `setup`). Helpers wait up to 15 s for a WAL
     table to apply a write.
-  - Locally, the test instance is a separate QuestDB service (ports 19000 and 18812).
+  - Locally without Docker, the named instance is a separate QuestDB service (ports 19000 and
+    18812); in CI, the container.
 - **Live tests** call eodhd.com. Endpoints the public demo token serves use it; the others need
   `EODHD_API_TOKEN` and spend that account's calls, and are skipped without it or when eodhd.com
-  refuses it.
+  refuses it. In CI they run nightly, with the account's token (CI-S08).
 - **No end-to-end tests yet.** No test runs the whole chain: command line or `Client`, the real
   provider, a real database, and reading the result back. The closest are integration tests that
   run `Client` and `Fetcher` against the test QuestDB with a faked provider (chapters RUNS and
   CLIENT). Planned: an in-process test of the command line against the test QuestDB with a faked
   provider, a smoke test of the installed console script (`test-suite-hardening`), and a nightly
-  end-to-end level against the real provider (`continuous-integration`).
+  end-to-end test against the real provider (`ingestion-efficiency`).
 
 ### 1.2 Shared test support
 
@@ -52,6 +55,7 @@ Counts as collected on 2026-10-17 (621 in total, parametrised cases counted one 
 | `tests/fakes.py` | `FakeScriptedApi`, `FakeRoutedApi`, `FakeResponse` (provider API); `FakeQuery`, `FakeCursor`, `FakeConnection`, `RecordingQuery`, `Recorder`, `FakeDb` (database); `FakeClock`, `FakeConfig`; `load_payload` |
 | `tests/conftest.py` | fixtures `slept` (records waits instead of sleeping), `scripted_api`, `routed_api`, `clock`, `reset_logging` |
 | `tests/unit/conftest.py` | fixture `local_time_off_utc` (runs a test with the local time zone set away from UTC) |
+| `tests/integration_support/database_choice.py` | `choose_test_database`: the choice between the named instance, a container and a skip, as a pure function of the environment and of whether Docker answers |
 | `tests/data/eodhd/*.json` | sample payloads of the five endpoints: `exchanges-list`, `exchange-symbol-list`, `eod`, `intraday`, `fundamentals` |
 | `tests/unit/db/tables/schema.py` | parses the `CREATE TABLE` statements of the schema files, for comparison with the table definitions |
 | `tests/unit/db/statements/checks.py` | checks that a statement template is one complete statement |
@@ -61,12 +65,18 @@ Counts as collected on 2026-10-17 (621 in total, parametrised cases counted one 
 - **Test case:** a check described as given / when / then, with an ID `<CAPABILITY>-T<nn>`, the
   specification items it verifies, its level and its status.
 - **Levels** besides the three of section 1.1: *static* for a check of the code itself (a linter,
-  a type checker), *suite* for a guarantee carried out by the suite's own configuration.
+  a type checker), *suite* for a guarantee carried out by the suite's own configuration, *ci*
+  for a check carried out by a run of the GitHub workflows, often on a demonstration pull request
+  that breaks one thing on purpose and is closed without merging.
 - **Status:**
   - **Implemented:** the tests in "Implemented by" carry it out.
   - **Missing:** the behaviour exists, but no test checks it yet.
 - **"Implemented by"** names test functions, grouped by module; paths are relative to `tests/`.
-  A parametrised test counts as one function.
+  A parametrised test counts as one function. For a *ci* test case, it names the job that carries
+  it out, or the pull request or run that showed the result. The record of that run is a comment
+  on the GitHub issue named there: its link, its job and the log lines that prove the result,
+  quoted, since GitHub deletes run logs after 90 days. A Missing test case that is shown in part
+  names that part there, and why the rest isn't shown yet.
 - **Tests without a test case:** each chapter ends with the tests that check code without a
   specification item (unused code), so that every test of the suite is accounted for.
 
@@ -108,7 +118,7 @@ Counts as collected on 2026-10-17 (621 in total, parametrised cases counted one 
 | STORAGE-T18 | Given stored reference records, when one is updated, then only that record changes: an exchange by its code, a symbol by symbol, exchange, time frame and status, a sector by symbol and exchange. | STORAGE-S11 | integration | Implemented | `integration/db/io/test_update.py`: `test_an_exchange_update_changes_only_that_exchange`, `test_a_symbol_update_is_keyed_by_time_frame_and_status_too`, `test_a_sector_update_takes_effect` |
 | STORAGE-T19 | Given an ingestion write that fails transiently (unreachable or busy host, a flush error that is no rejection), then it is retried until it passes, or ends in `InsertError` naming the operation once the attempts are used up; a passing write returns its result, and the wrapped function keeps its name. | STORAGE-S12 | unit | Implemented | `unit/db/io/test_error.py`: `test_a_passing_write_returns_its_result_with_the_arguments_passed_through`, `test_a_failing_write_is_retried_until_it_passes`, `test_a_write_that_keeps_failing_ends_in_an_insert_error_naming_the_method`, `test_an_error_of_an_unreachable_or_busy_host_is_retried`, `test_a_flush_error_that_is_no_rejection_of_the_records_is_retried`, `test_the_decorated_function_keeps_its_name` <br>`unit/db/io/test_insert.py`: `test_an_ingress_error_is_retried_then_reported_as_an_insert_error` |
 | STORAGE-T20 | Given a server rejection saying the records do not fit the table, then `SchemaMismatchError` is raised at once. | STORAGE-S13 | unit | Implemented | `unit/db/io/test_error.py`: `test_records_that_do_not_fit_the_table_are_a_schema_mismatch_at_once` |
-| STORAGE-T21 | Given a bar with a value of the wrong type, or a column the table does not have, when it is written, then `SchemaMismatchError` is raised at once and the table's columns are unchanged. The second check is skipped unless the test server runs with `line.auto.create.new.columns=false`. | STORAGE-S13 | integration | Implemented | `integration/db/io/test_insert.py`: `test_a_value_of_the_wrong_type_is_a_schema_mismatch_at_once`, `test_a_column_the_table_does_not_have_is_a_schema_mismatch_instead_of_a_new_column` |
+| STORAGE-T21 | Given a bar with a value of the wrong type, or a column the table does not have, when it is written, then `SchemaMismatchError` is raised at once and the table's columns are unchanged. With the container, both checks always run; the second is skipped only with an override instance whose server lacks `line.auto.create.new.columns=false`. | STORAGE-S13 | integration | Implemented | `integration/db/io/test_insert.py`: `test_a_value_of_the_wrong_type_is_a_schema_mismatch_at_once`, `test_a_column_the_table_does_not_have_is_a_schema_mismatch_instead_of_a_new_column` |
 | STORAGE-T22 | Given a rejection for another reason, a rejection without a message, or an ingestion error no retry can fix, then `InsertError` is raised at once; an error that is no ingestion error passes through without retry. | STORAGE-S14 | unit | Implemented | `unit/db/io/test_error.py`: `test_records_rejected_for_another_reason_are_an_insert_error_at_once`, `test_a_rejection_without_a_message_is_an_insert_error_all_the_same`, `test_an_error_no_retry_can_fix_is_an_insert_error_at_once`, `test_other_errors_pass_through_unretried` |
 | STORAGE-T23 | Given a reference record the database rejects, when it is written, then `InsertError` is raised without retrying. | STORAGE-S15 | unit | Implemented | `unit/db/io/test_insert.py`: `test_a_rejected_lookup_record_is_reported_as_an_insert_error_without_retrying` |
 
@@ -467,9 +477,9 @@ afterwards, and write the log file to a temporary directory.
 
 | ID | Test case | Verifies | Level | Status | Implemented by |
 | -- | --------- | -------- | ----- | ------ | -------------- |
-| PACKAGING-T01 | Building the package gives a wheel and an sdist with the declared metadata, dependencies and console script. | PACKAGING-S01 | unit | Missing | — |
+| PACKAGING-T01 | Building the package gives a wheel and an sdist; the wheel holds the schema files and none of the tests, docs or agent instructions. | PACKAGING-S01 | ci | Implemented | the *build* job of `ci.yml` (CI-T05) |
 | PACKAGING-T02 | `python -m markethistorydb` exits with the code `cli.main` returns. | PACKAGING-S02 | unit | Implemented | `unit/test_main.py`: `test_running_the_package_exits_with_the_code_main_returns` |
-| PACKAGING-T03 | In a fresh environment, the installed `markethistorydb --help` exits with 0. | PACKAGING-S02, PACKAGING-S03 | integration | Missing | — |
+| PACKAGING-T03 | In a fresh environment, the installed `markethistorydb --help` exits with 0. | PACKAGING-S02, PACKAGING-S03 | ci | Implemented | the *build* job of `ci.yml` (CI-T05) |
 
 ---
 
@@ -481,6 +491,43 @@ functions; "Implemented by" names the configuration.
 | ID | Test case | Verifies | Level | Status | Implemented by |
 | -- | --------- | -------- | ----- | ------ | -------------- |
 | QUALITY-T01 | `pytest -m unit`, `-m integration` and `-m live` each select exactly the tests of their directory. | QUALITY-S01 | suite | Implemented | `pytest_collection_modifyitems` in `tests/unit/conftest.py`, `tests/integration/conftest.py`, `tests/live/conftest.py`; markers in `pyproject.toml` |
-| QUALITY-T02 | `uv run pytest -m unit --cov` passes only with 100 % line and branch coverage of `src/`. | QUALITY-S02 | suite | Implemented | `[tool.coverage.report] fail_under = 100` in `pyproject.toml` |
-| QUALITY-T03 | Given `QUESTDB_TEST_*` pointing at the application's QuestDB, then the run stops with exit code 3 before any test; without the variables, or with the instance unreachable, the integration tests are skipped. | QUALITY-S03 | suite | Missing | — |
+| QUALITY-T02 | `uv run pytest -m unit --cov` passes only with 100 % line and branch coverage of `src/` and `.github/scripts/`. | QUALITY-S02 | suite | Implemented | `[tool.coverage.report] fail_under = 100` in `pyproject.toml` |
+| QUALITY-T03 | Given `QUESTDB_TEST_*` pointing at the application's QuestDB, then the run stops with exit code 3 before any test; without the variables and without Docker, or with the named instance unreachable, the integration tests are skipped. | QUALITY-S03 | suite | Missing | — |
 | QUALITY-T04 | Every integration test starts on empty tables. | QUALITY-S04 | suite | Implemented | fixture `fresh_db` in `tests/integration/conftest.py`, used by the integration tests |
+
+---
+
+## 15 CI: continuous integration
+
+Most of these test cases are of the level *ci* (section 1.3): a run of the workflows carries
+them out, often on a demonstration pull request that was closed without merging. The live
+summary and the choice of the integration database have unit tests.
+
+### 15.1 Repository and checks
+
+| ID | Test case | Verifies | Level | Status | Implemented by |
+| -- | --------- | -------- | ----- | ------ | -------------- |
+| CI-T01 | Given a pull request whose branch adds a failing unit test, then the *unit* checks fail and GitHub refuses the merge; a direct push to `main` is refused. Given a pull request with its required checks green and a review conversation open, then GitHub refuses its merge as well. | CI-S01, CI-S03 | ci | Implemented | pull request #11; with a review conversation open, pull request #6 (records on issue #2) |
+| CI-T02 | Given a pull request that lowers the coverage below 100 %, then the *unit* checks fail. | CI-S03 | ci | Implemented | pull request #12 (record on issue #2) |
+| CI-T03 | A run of `ci.yml` shows four *unit* jobs (Linux and Windows, each with Python 3.12 and the newest Python release that has had its first bugfix release), and *integration*, *build*, *audit*, *lint* and *types*; *lint* and *types* report findings without failing the run. | CI-S03 | ci | Implemented | the first run of `ci.yml` after the push of `main`, run 42412689847 (record on issue #3) |
+| CI-T04 | A second push to a branch while its run is going cancels the older run. | CI-S03 | ci | Implemented | pull request #10 (record on issue #2) |
+| CI-T05 | The *build* job builds a wheel and an sdist; the installed wheel answers `markethistorydb --help` and `python -m markethistorydb --help` with exit code 0; the wheel holds the schema files and none of `CLAUDE.md`, `.claude/`, `tests/`, `docs/`. | CI-S04 | ci | Implemented | the *build* job of `ci.yml`, first in run 42412689847 (record on issue #3) |
+| CI-T06 | Given a branch that pins a dependency version with a known advisory, then the *audit* job fails, naming package, version and advisory. | CI-S05 | ci | Implemented | pull request #14 (record on issue #2) |
+| CI-T07 | Given a branch that changes a dependency in `pyproject.toml` without updating `uv.lock`, then every job fails at `uv sync --locked`. | CI-S06, PACKAGING-S04 | ci | Implemented | pull request #13 (record on issue #2) |
+| CI-T08 | Every `uses:` line of the workflows names an action by a full 40-character commit SHA, e.g. `actions/checkout@<40 hex characters> # v4.2.2`; a tag (`@v4`), a branch (`@main`) or a short SHA fails the check. | CI-S07 | static | Implemented | `.github/scripts/check_workflows.sh`, run by the *lint* job |
+| CI-T09 | No workflow triggered by `pull_request` names the environment `nightly` or the secret, and no workflow uses `pull_request_target`. | CI-S02 | static | Implemented | the same script |
+
+### 15.2 Nightly checks
+
+| ID | Test case | Verifies | Level | Status | Implemented by |
+| -- | --------- | -------- | ----- | ------ | -------------- |
+| CI-T10 | Given JUnit XML with passed tests, a failed test and tests skipped with "eodhd.com refused EODHD_API_TOKEN (DataLimitError): …", then `live_summary.py` writes the three sections, the failure's first line, "account refused: DataLimitError" for the skipped ones, and "Account checks: not run (DataLimitError)" at the top. | CI-S09 | unit | Implemented | `unit/github/test_live_summary.py`: `test_the_summary_lists_the_three_groups_under_the_account_line`, `test_an_empty_group_shows_its_count_of_zero`, `test_a_skip_for_another_reason_keeps_its_reason`, `test_a_refusal_names_its_error_type`, `test_every_error_type_of_a_refusal_is_named_once`, `test_a_token_not_set_means_the_account_checks_did_not_run`, `test_without_a_refusal_the_account_checks_ran`, `test_an_error_counts_as_failed_with_its_message_s_first_line`, `test_a_failure_without_a_message_shows_the_first_line_of_its_text`, `test_a_failure_without_message_or_text_has_no_detail`, `test_main_prints_the_summary_of_the_named_file`, `test_main_without_exactly_one_file_prints_its_usage` |
+| CI-T11 | A manual run of `nightly.yml` with the account refused passes and shows the account tests as not checked; with the account usable, they show as passed. | CI-S08, CI-S09 | ci | Missing | account refused: the manual run 43575776042 (record on issue #1). Account usable: not shown yet, since eodhd.com refuses the token of the environment `nightly` (401) |
+| CI-T12 | Given a failure against the newest QuestDB release, then the nightly run shows a warning in its summary and does not fail. | CI-S10 | ci | Implemented | pull request #15, with the manual run 45718341040 of `nightly.yml` on its branch (record on issue #2) |
+
+### 15.3 Integration database
+
+| ID | Test case | Verifies | Level | Status | Implemented by |
+| -- | --------- | -------- | ----- | ------ | -------------- |
+| CI-T13 | The choice of database: with `QUESTDB_TEST_*` set, the override is used and no container started; without them and with Docker, the container; without both, a skip whose message names both ways. | CI-S11, QUALITY-S03 | unit | Implemented | `unit/integration_support/test_database_choice.py`: `test_the_named_instance_is_used_whether_or_not_docker_answers`, `test_the_named_instance_takes_user_and_password_from_the_variables`, `test_without_the_variables_a_container_of_the_pinned_release_is_started`, `test_the_container_image_can_be_replaced`, `test_a_partial_set_of_variables_counts_as_unset`, `test_an_empty_variable_counts_as_unset`, `test_without_the_variables_and_docker_the_tests_are_skipped_with_both_ways_named` |
+| CI-T14 | Without `QUESTDB_TEST_*` and with Docker, the integration tests run against a container of the pinned version with `line.auto.create.new.columns=false`, and the container is gone after the session. | CI-S11, QUALITY-S04 | integration | Implemented | the *integration* job, with its step "Check that no QuestDB container is left"; first on pull request #4, run 43574504949 (record on issue #1) |

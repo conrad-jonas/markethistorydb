@@ -34,6 +34,7 @@ The behaviour implemented today, one chapter per capability. Planned changes are
 | 11 | LOGGING | log file, rotation, token redaction |
 | 12 | PACKAGING | installable package, console script, `python -m` |
 | 13 | QUALITY | the test suite: levels, coverage gate, protection of the application's database |
+| 14 | CI | continuous integration: the protected repository, the checks of every change, the nightly checks, the integration database |
 
 ---
 
@@ -155,14 +156,13 @@ The behaviour implemented today, one chapter per capability. Planned changes are
 
 | ID | Specification | Satisfies |
 | -- | ------------- | --------- |
-| PROVIDER-S22 | Live contract checks call eodhd.com and compare every field and JSON type of the current answers of all five endpoints with the stored sample payloads (`tests/data/eodhd`), and run the request layer on the live answers. The public demo token serves end-of-day bars, intraday bars and fundamentals of AAPL.US; the exchange and symbol lists need the account's token and are skipped without it, or when the account is refused. | COR-17 |
+| PROVIDER-S22 | Live contract checks call eodhd.com and compare every field and JSON type of the current answers of all five endpoints with the stored sample payloads (`tests/data/eodhd`), and run the request layer on the live answers. The public demo token serves end-of-day bars, intraday bars and fundamentals of AAPL.US; the exchange and symbol lists need the account's token and are skipped without it, or when the account is refused. They run nightly in CI (CI-S08, CI-S09). | COR-17 |
 
 ### 2.6 Known gaps
 
 | Gap | Requirement | Closed by |
 | --- | ----------- | --------- |
 | The contract checks cover fields and types, not value semantics (e.g. whether open, high, low and close are split-adjusted) | COR-17 | `data-integrity-checks` |
-| The contract checks don't run on a schedule | COR-17 | `continuous-integration` |
 | Requests only react to rate limiting (429); there is no planning against the provider's per-minute and daily limits | ING-9 | `ingestion-scale` |
 | A new HTTP connection per request (no shared session) | OPS-2 | `code-hygiene` |
 | Provider specifics (codes, field names, the virtual exchange `US`) are spread over the request classes and reach the stored data | PRV-1, PRV-3 | `provider-interface` |
@@ -416,7 +416,7 @@ look up stored records (REFDATA, PRICES).
 | No `close()` and no context manager | LIB-8 | `library-contract` |
 | `fetch` returns a count, not an outcome the caller can act on | LIB-9 | `library-contract` |
 | `Client.__init__` has no docstring (the `Read` methods: ACCESS, section 7.4) | LIB-6 | `library-contract` |
-| No type checker checks the code, the public API included | QA-4, LIB-7 | `library-contract` |
+| The type checker only reports: its findings, those in the public API included, don't block a merge (CI-S03) | QA-4, LIB-7 | `library-contract` |
 
 ---
 
@@ -505,7 +505,8 @@ look up stored records (REFDATA, PRICES).
 | -- | ------------- | --------- |
 | PACKAGING-S01 | The project is the Python package `markethistorydb`, version 0.1.0, for Python 3.12 and later, built with `uv_build` from `src/`. Its runtime dependencies are pandas, psycopg (binary), python-dotenv, questdb and requests. | DIST-1, DIST-5 |
 | PACKAGING-S02 | Installing it provides the command `markethistorydb` (entry point `markethistorydb.cli:main`). `python -m markethistorydb` runs the same command line and exits with its code. | DIST-1 |
-| PACKAGING-S03 | `uv sync` installs it for development, together with pytest, pytest-cov and ruff; `pip install .` installs it as a package. The README says so. | DIST-1, DIST-6 |
+| PACKAGING-S03 | `uv sync` installs it for development, together with the development tools: pytest with the plugin pytest-cov, testcontainers, ruff and pyright. The dependency audit's tool, pip-audit, is in a group of its own, `audit`. `pip install .` installs it as a package. The README says so. | DIST-1, DIST-6 |
+| PACKAGING-S04 | `uv.lock` is tracked in git; the version ranges of `pyproject.toml` stay as they are for library users. | QA-4, QA-7 |
 
 ### 12.2 Known gaps
 
@@ -515,7 +516,6 @@ look up stored records (REFDATA, PRICES).
 | Not published on PyPI | DIST-2 | `release-1-0` |
 | No changelog, contribution guidelines, security policy or statement of non-affiliation | DIST-4 | `publishing-readiness` |
 | No optional parts (extras); every dependency is always installed | DIST-5 | `publishing-readiness` |
-| `uv.lock` is ignored by git, so installations aren't reproducible | QA-4, QA-7 | `continuous-integration` |
 | No versioning policy | DIST-3 | `publishing-readiness` |
 | No deprecation policy | DIST-7 | `release-1-0` |
 | The README is the only documentation: no documentation site and no API reference | DIST-6 | `publishing-readiness` |
@@ -533,23 +533,60 @@ it guarantees.
 | ID | Specification | Satisfies |
 | -- | ------------- | --------- |
 | QUALITY-S01 | The tests are split into three levels by directory: `unit` (provider and database faked), `integration` (a real QuestDB) and `live` (the real eodhd.com). Each directory marks its tests with the level's marker, the markers are registered, and `-m` selects a level. | QA-1 |
-| QUALITY-S02 | The unit tests run with branch coverage of `src/`; with `--cov`, the run fails below 100 % line and branch coverage. Excluded are only `if __name__ == "__main__":` blocks and abstract methods. | QA-2 |
-| QUALITY-S03 | Integration tests run only against the QuestDB named by `QUESTDB_TEST_HOST`, `QUESTDB_TEST_PG_PORT` and `QUESTDB_TEST_HTTP_PORT`, from the environment or `.env`. Without them, or with that instance unreachable within 2 s, they are skipped. If the instance has the host and a port of the application's QuestDB (`QUESTDB_*`), the whole run stops with exit code 3 before any test, because the tests drop every table. | QA-3 |
-| QUALITY-S04 | Every integration test starts on empty tables, which it sets up itself; the test instance has to be started by hand. | QA-7 |
+| QUALITY-S02 | The unit tests run with branch coverage of `src/` and `.github/scripts/`; with `--cov`, the run fails below 100 % line and branch coverage. Excluded are only `if __name__ == "__main__":` blocks and abstract methods. | QA-2 |
+| QUALITY-S03 | Integration tests run against the QuestDB named by `QUESTDB_TEST_HOST`, `QUESTDB_TEST_PG_PORT` and `QUESTDB_TEST_HTTP_PORT` (environment or `.env`) if these are set, and against the container of CI-S11 otherwise. If neither is possible (no variables and no Docker), they are skipped with a message naming both ways; if the named instance can't be reached within 2 s, with a message naming it. If the named instance has the host and a port of the application's QuestDB (`QUESTDB_*`), the whole run stops with exit code 3 before any test. | QA-3, QA-7 |
+| QUALITY-S04 | Every integration test starts on empty tables, which it sets up itself; the instance is the container of CI-S11 or the one named by the override. | QA-7 |
 
 ### 13.2 Known gaps
 
 | Gap | Requirement | Closed by |
 | --- | ----------- | --------- |
-| Nothing checks changes automatically before they are merged: no CI runs the tests or the build | QA-4 | `continuous-integration` |
 | ruff isn't configured or enforced | QA-4, QA-14 | `code-hygiene` |
 | No import rules are checked | QA-4 | `target-architecture` |
 | The code isn't checked for common security mistakes | QA-11 | `secret-redaction-hardening` |
 | Unknown markers, new warnings, hanging tests and unit tests that use the network don't fail the run | QA-5 | `test-suite-hardening` |
 | Live tests run by default and spend the account's calls | QA-6 | `test-suite-hardening` |
-| The integration database is started by hand; no container | QA-7 | `continuous-integration` |
 | Test doubles aren't checked against the interfaces they replace | QA-12 | `testable-core` |
-| Dependencies aren't audited for known vulnerabilities | QA-11 | `continuous-integration` |
 | No performance baseline: a regression in requests, statements or run time goes unnoticed | QA-13 | `data-integrity-checks` |
 | No performance targets, and no mutation testing | QA-13, QA-15 | `release-1-0` |
 | Nothing checks the links between requirements, specification items and test cases, and no report shows them | QA-16 | `traceability` |
+
+---
+
+## 14 CI: continuous integration
+
+### 14.1 Repository
+
+| ID | Specification | Satisfies |
+| -- | ------------- | --------- |
+| CI-S01 | The project lives in a public GitHub repository. `main` accepts changes only through pull requests, and only when the required checks of CI-S03 have passed and every review conversation is resolved; force pushes and deletion of `main` are refused. A pull request is merged with a merge commit (`1_constitution.md` 5.3). | QA-4 |
+| CI-S02 | The API token is stored as a secret of the repository, available to the nightly workflow on `main` only. Workflows of pull requests, including those from forks, never get it. | QA-8 |
+
+### 14.2 Checks of every change
+
+| ID | Specification | Satisfies |
+| -- | ------------- | --------- |
+| CI-S03 | Every pull request and every push to `main` runs these jobs; a newer push to the same branch cancels the run still going. **Required:** <br>• *unit*: `pytest -m unit --cov` on Linux and on Windows, each with Python 3.12 and the newest Python release that has had its first bugfix release (x.y.1), with the coverage gate of QUALITY-S02; <br>• *integration*: `pytest -m integration` on Linux with Python 3.12, against a QuestDB container (CI-S11); <br>• *build*: CI-S04; <br>• *audit*: CI-S05. <br>**Reporting only:** *lint* (`ruff check`) and *types* (`pyright`), whose findings appear as annotations of the pull request without failing it. | QA-4, QA-2, QA-7 |
+| CI-S04 | **Build check:** `uv build` produces a wheel and an sdist. The wheel is installed into a fresh environment, where `markethistorydb --help` and `python -m markethistorydb --help` exit with 0. The wheel holds the schema files of `setup/schema/` and no file of `CLAUDE.md`, `.claude/`, `tests/` or `docs/`. | DIST-1, QA-4 |
+| CI-S05 | **Dependency audit:** the locked dependencies are checked against a database of known vulnerabilities, on every pull request, every push to `main` and nightly; a finding fails the job and names the package, the version and the advisory. | QA-11 |
+| CI-S06 | Every job installs exactly the locked dependencies (`uv sync --locked`); a lock file that doesn't match `pyproject.toml` fails the job. | QA-4, QA-7 |
+| CI-S07 | **Pinned actions:** every GitHub action a workflow uses is referenced by its full 40-character commit SHA, with the version as a comment, e.g. `uses: actions/checkout@<40 hex characters> # v4.2.2`, never by a tag such as `@v4` or a branch. The repository setting that refuses unpinned actions is on. **Updates:** Dependabot checks the actions once a week and opens one pull request per new version, with the new SHA; CI checks that pull request like any other, and it is merged by hand. | QA-11 |
+
+### 14.3 Nightly checks
+
+| ID | Specification | Satisfies |
+| -- | ------------- | --------- |
+| CI-S08 | A nightly workflow is scheduled on `main` every day at 03:17 UTC, and runs on demand. It runs the live tests (`pytest -m live`) with the token of CI-S02, and the integration tests against the newest QuestDB release, in addition to the pinned one of CI-S03. | COR-17, QA-7 |
+| CI-S09 | **Presentation of the live results:** the summary of the nightly run lists three groups: *passed*, *failed*, and *not checked*, with the reason for each test not checked. A test the account can't run (the account is rejected, its calls are used up, or its plan doesn't cover the endpoint; PROVIDER-S22) is *not checked*, with the error type as reason, e.g. "account refused: DataLimitError". The run fails only when a test fails; tests not checked don't fail it. The tests that use the public demo token keep checking end-of-day bars, intraday bars and fundamentals however the account stands. | COR-17 |
+| CI-S10 | The run against the newest QuestDB release reports a failure as a warning in its summary without failing the nightly run; it shows that raising the pinned version (CI-S11) needs work. | QA-7 |
+
+### 14.4 Integration database
+
+| ID | Specification | Satisfies |
+| -- | ------------- | --------- |
+| CI-S11 | Without `QUESTDB_TEST_*`, the integration tests start QuestDB 10.0.1 once per session as a container, with `line.auto.create.new.columns=false`, wait until it answers SQL, and run against its mapped ports; the container is removed after the session. The version is pinned and raised deliberately; `QUESTDB_TEST_IMAGE` names another image instead, e.g. `questdb/questdb:latest` (CI-S10). | QA-7 |
+
+### 14.5 Known gaps
+
+None in this chapter. What the checks don't cover yet is listed where it belongs: the type checker
+in 8.3; ruff, the import rules and the checks of the code for security mistakes in 13.2.

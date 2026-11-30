@@ -10,7 +10,7 @@ that no requirement covers directly (testability, coupling, duplication, missing
 with the planned feature that changes it. Shortfalls against requirements are listed only as
 known gaps in `3_specs.md`; the design text may explain their cause and point to them.
 
-Code state: `main` / `a646f9d`.
+Code state: `main` / `69fc018`.
 
 ## Contents
 
@@ -31,6 +31,7 @@ Code state: `main` / `a646f9d`.
 | 13 | LOGGING: log output and token masking |
 | 14 | PACKAGING: package and entry points |
 | 15 | QUALITY: the test suite |
+| 16 | CI: continuous integration |
 | A | Design decisions in force |
 
 ---
@@ -91,9 +92,10 @@ program ─► library ───────────────────
 
 | Dependency | What MarketHistoryDB needs from it | Checked by the code? |
 | ---------- | ---------------------------------- | -------------------- |
-| **QuestDB server** | Both interfaces reachable: PostgreSQL wire (default port 8812) and HTTP (default port 9000), with one user allowed to create, drop and write tables. **Server setting `line.auto.create.new.columns=false`** in its `server.conf` (or the environment variable `QDB_LINE_AUTO_CREATE_NEW_COLUMNS=false` for a container). With QuestDB's default (`true`), a field the provider starts to send silently becomes a new column instead of failing with `SchemaMismatchError` (STORAGE-S13, COR-6). No QuestDB version is pinned or checked. | **No.** Neither setup nor a fetch reads the setting; the README asks for it. Only the integration test of STORAGE-S13 checks it, and skips when it is not set. |
+| **QuestDB server** | Both interfaces reachable: PostgreSQL wire (default port 8812) and HTTP (default port 9000), with one user allowed to create, drop and write tables. **Server setting `line.auto.create.new.columns=false`** in its `server.conf` (or the environment variable `QDB_LINE_AUTO_CREATE_NEW_COLUMNS=false` for a container). With QuestDB's default (`true`), a field the provider starts to send silently becomes a new column instead of failing with `SchemaMismatchError` (STORAGE-S13, COR-6). The integration tests run against 10.0.1 (CI-S11); the code checks no version. | **No.** Neither setup nor a fetch reads the setting; the README asks for it. Only the integration test of STORAGE-S13 checks it; the container of the integration tests sets it, and with another instance the test skips when it is not set. |
 | **eodhd.com account** | An API token (`EODHD_API_TOKEN`) whose plan covers the endpoints used: exchanges list, symbol list, end-of-day, intraday, fundamentals. A plan without one of them makes its requests fail with `AccessRightsError` (403), an exhausted daily quota with `DataLimitError` (402) (chapter PROVIDER). | When the requests are made. |
 | **Python and packages** | Python 3.12 or later; `pandas`, `psycopg[binary]`, `python-dotenv`, `questdb`, `requests` (`pyproject.toml`). | By the installer. |
+| **Docker** | Only for the integration tests without `QUESTDB_TEST_*`: a Docker daemon that runs Linux containers (on Windows, Docker Desktop with Linux containers), from which the tests start `questdb/questdb:10.0.1` (CI-S11). Using the package doesn't need it. | By the tests: without Docker and without the override, the integration tests are skipped (QUALITY-S03). |
 
 ---
 
@@ -1007,11 +1009,12 @@ which is replaced by `***`.
 
 | File | Content |
 | ---- | ------- |
-| `pyproject.toml` | `[project]` name, version, description, readme, `requires-python`, dependencies; `[project.scripts]`; the dev dependency group; pytest markers; coverage settings (branch coverage of `src`, `fail_under = 100`); `[build-system]` `uv_build` |
+| `pyproject.toml` | `[project]` name, version, description, readme, `requires-python`, dependencies; `[project.scripts]`; the dependency groups `dev` and `audit`; pytest markers; coverage settings (branch coverage of `src` and `.github/scripts`, `fail_under = 100`); `[tool.pyright]`; `[build-system]` `uv_build` |
 | `src/markethistorydb/` | the package (src layout) |
 | `README.md` | install, QuestDB settings, CLI and library usage, conventions, errors and exit codes, tests |
 | `.env.example` | the environment variables (chapter CONFIG) |
-| `uv.lock` | resolved versions; ignored by git |
+| `uv.lock` | the resolved versions of every dependency, tracked in git (PACKAGING-S04); CI installs exactly these (CI-S06) |
+| `.github/` | the workflows, their scripts and Dependabot's configuration (chapter CI) |
 
 ### 14.2 Entry points
 
@@ -1035,13 +1038,216 @@ section 1. Where the guarantees of QUALITY-S01 to S04 are implemented:
 | Guarantee | Where |
 | --------- | ----- |
 | levels and markers | `[tool.pytest.ini_options]` in `pyproject.toml` registers `unit`, `integration`, `live`; `pytest_collection_modifyitems` in `tests/unit/conftest.py`, `tests/integration/conftest.py` and `tests/live/conftest.py` marks every test of its directory |
-| coverage gate | `[tool.coverage.run]` (`branch = true`, `source = ["src"]`) and `[tool.coverage.report]` (`fail_under = 100`, `exclude_also`) in `pyproject.toml` |
-| protection of the application's database | `questdb_config` in `tests/integration/conftest.py`: compares the resolved addresses of `QUESTDB_TEST_*` and `QUESTDB_*`, calls `pytest.exit(..., returncode=3)` on a match, `pytest.skip` without variables or connection |
+| coverage gate | `[tool.coverage.run]` (`branch = true`, `source = ["src", ".github/scripts"]`) and `[tool.coverage.report]` (`fail_under = 100`, `exclude_also`) in `pyproject.toml` |
+| the database of the integration tests | `choose_test_database` in `tests/integration_support/database_choice.py` chooses the named instance, a container or a skip; `questdb_config` in `tests/integration/conftest.py` acts on the choice and starts and removes the container (section 16.5) |
+| protection of the application's database | `questdb_config`: for a named instance, compares the resolved addresses of `QUESTDB_TEST_*` and `QUESTDB_*`, calls `pytest.exit(..., returncode=3)` on a match, `pytest.skip` without connection |
 | empty tables per test | `fresh_db` in `tests/integration/conftest.py` runs `setup` before each test |
 
 ### 15.1 Known limitations
 
 None besides the known gaps of `3_specs.md` 13.2.
+
+---
+
+## 16 CI: continuous integration
+
+The checks run on GitHub's machines (GitHub Actions), free of charge for a public repository.
+The terms used here (workflow, job, runner, action, matrix, environment and others) are explained
+in the glossary of `1_constitution.md`.
+
+### 16.1 Files and settings
+
+| Part | Files and settings |
+| ---- | ------------------ |
+| repository | the public GitHub repository `markethistorydb`; the ruleset of `main`; the environment `nightly` with the secret `EODHD_API_TOKEN` |
+| checks of every change | `.github/workflows/ci.yml`, with `.github/scripts/check_workflows.sh` and `.github/scripts/pyright_annotations.jq` |
+| nightly checks | `.github/workflows/nightly.yml`, `.github/scripts/live_summary.py` |
+| action updates | `.github/dependabot.yml` |
+| integration database | `tests/integration_support/database_choice.py` (the choice), `tests/integration/conftest.py` (acting on it) |
+| lock file | `uv.lock`, tracked |
+
+### 16.2 Repository
+
+- **Ruleset of `main`:**
+  - changes only through pull requests, merged with a merge commit (no squash, no rebase),
+    matching the `--no-ff` workflow of `1_constitution.md` 5.3;
+  - required checks: the four *unit* jobs, *integration*, *build* and *audit*. The branch must
+    be up to date with `main` before merging, so the checks have seen the final combination;
+  - every review conversation resolved before merging. The setting checks only that each
+    conversation is resolved, not that it was answered; that every review comment has its
+    answer (`1_constitution.md` 5.3) is checked by hand;
+  - no required approving review: the third-party reviewer comments without approving, and
+    GitHub doesn't let authors approve their own pull requests, so a required approval would
+    block every merge. That the review took place is checked by hand before the merge;
+  - no force pushes and no deletion of `main`; nobody may bypass the ruleset, the owner
+    included.
+- **Secret and environment:** the environment `nightly` holds the secret `EODHD_API_TOKEN`, and
+  its deployment rule admits the branch `main` only, for administrators too. Only the job *live*
+  of `nightly.yml` names it; a job of any other workflow, or on another branch, gets no token.
+- **`pull_request`, never `pull_request_target`:** `pull_request` runs a workflow as the pull
+  request's branch defines it, and for a pull request from a fork without any secrets.
+  `pull_request_target` would run it as `main` defines it, with the secrets and a writable token;
+  combined with a checkout of the pull request's code, it would hand the secrets to that code.
+  `check_workflows.sh` reports it in the job *lint* (CI-T09).
+- **Actions settings:** "Require actions to be pinned to a full-length commit SHA" is on
+  (section 16.6). The `GITHUB_TOKEN` may only read the repository's contents, so it can't push
+  code or change settings; the workflows also ask for `contents: read` only.
+
+### 16.3 Workflow `ci.yml`
+
+It runs on every pull request (`pull_request`) and every push to `main`. Its nine jobs run in
+parallel, each on a fresh runner. Each job checks out the code, installs uv with
+`astral-sh/setup-uv`, installs the locked dependencies (`uv sync --locked`, CI-S06) and runs its
+command. The steps run in bash, on Windows too, with `pipefail`, so a failing command fails its
+step even inside a pipe.
+
+| Job | Runner | Python | Steps | Required |
+| --- | ------ | ------ | ----- | -------- |
+| unit | `ubuntu-latest`, `windows-latest` | 3.12, the newest with an x.y.1 release | `uv run pytest -m unit --cov` | yes (4 jobs) |
+| integration | `ubuntu-latest` | 3.12 | `uv run pytest -m integration`; the fixture starts the container (section 16.5). Then a step lists the QuestDB images on the runner and fails if a QuestDB container is left or the containers can't be listed (CI-T14) | yes |
+| build | `ubuntu-latest` | 3.12 | `uv build`; check the wheel's file list; install the wheel into a new environment; run `markethistorydb --help` and `python -m markethistorydb --help` | yes |
+| audit | `ubuntu-latest` | 3.12 | `uv export --locked --format requirements-txt`, without platform markers, into `pip-audit` | yes |
+| lint | `ubuntu-latest` | 3.12 | `uv run ruff check --output-format github`; `check_workflows.sh` (pinned actions, no token for pull requests) | no |
+| types | `ubuntu-latest` | 3.12 | `uv run pyright --outputjson`, turned into annotations by `pyright_annotations.jq` | no |
+
+- **The matrix:** *unit* is one job definition with `os: [ubuntu-latest, windows-latest]` and
+  `python: ["3.12", "3.14"]`, which GitHub expands into four jobs. Windows matters because the
+  code also runs on Windows (paths, time zones), Linux because servers and the container run it.
+  With `fail-fast: false`, a failing job doesn't cancel the other three.
+- **Newest Python release:** written out in the matrix. It is raised by hand, in a pull
+  request of its own, once a new Python version has had its first bugfix release (x.y.1): the
+  packages this project depends on (pandas, psycopg's binary wheels, the QuestDB client) often
+  need weeks to publish builds for a new version, and raising it automatically would turn each
+  release into red checks that say nothing about this project. `requires-python` stays `>=3.12`.
+  *Python* means CPython; other implementations, such as PyPy, aren't tested.
+- **Cancelling outdated runs:** `concurrency: { group: ci-${{ github.ref }}, cancel-in-progress:
+  true }`. `github.ref` names the branch, for a pull request the pull request
+  (`refs/pull/<n>/merge`). A newer push cancels the run of the same group still going; different
+  branches don't cancel each other.
+- **uv:** `setup-uv` keeps a cache of downloaded packages keyed on `uv.lock`; uv installs the
+  Python version of the job itself.
+- **Checkout without credentials:** `actions/checkout` runs with `persist-credentials: false`.
+  Otherwise it leaves the `GITHUB_TOKEN` in `.git/config` for every later step, and no job
+  pushes.
+- **Audit of every platform:** `pip-audit` leaves out a package whose platform marker doesn't
+  match the machine, such as `pywin32 ; sys_platform == 'win32'` on Linux. The job removes the
+  markers from the export, so the Windows-only packages are audited too; `--no-deps`, since the
+  export already lists every dependency.
+- **Reporting jobs:** *lint* and *types* have `continue-on-error: true` and aren't required.
+  Their findings appear as annotations next to the lines of the pull request's diff. pyright has
+  no output format for GitHub, hence `pyright_annotations.jq`. `code-hygiene` makes *lint*
+  required, `library-contract` *types*.
+- **pyright:** configured in `pyproject.toml` (`[tool.pyright]`, `typeCheckingMode = "basic"`,
+  `include = ["src"]`), so *types* checks `src/` only.
+- **Live tests:** each job selects its level with `-m`, so live tests never run in `ci.yml`,
+  whatever the local default is (QA-6).
+
+### 16.4 Workflow `nightly.yml`
+
+- **When:** every night on `main` (`schedule: - cron: "17 3 * * *"`, 03:17 UTC). GitHub starts
+  scheduled runs late when its runners are busy, and full hours are the busiest, hence minute 17.
+  The runs of November 2026 started between 10:47 and 13:37 UTC. GitHub runs scheduled
+  workflows from the default branch only, disables them in a public
+  repository after 60 days without a commit, and mails the owner when a scheduled run fails.
+- **By hand:** `workflow_dispatch` adds a "Run workflow" button, whose form has a checkbox "Skip
+  the live tests" (input `skip_live`). A manual run on another branch than `main` needs it: the
+  environment `nightly` admits `main` only, so GitHub would refuse to start *live* there and fail
+  the run. The schedule has no form; its runs always include *live*.
+
+| Job | Environment | Steps |
+| --- | ----------- | ----- |
+| live | `nightly` (gets the token) | `uv run pytest -m live -rs --junitxml=live.xml`; then, also after failed tests (`if: always()`), `uv run python .github/scripts/live_summary.py live.xml >> "$GITHUB_STEP_SUMMARY"`. Skipped when "Skip the live tests" is ticked |
+| integration-latest | none | `uv run pytest -m integration` with `QUESTDB_TEST_IMAGE=questdb/questdb:latest`, in a step with `continue-on-error: true`; a failure becomes a warning, as an annotation of the run and in its summary, and the job stays green (CI-S10) |
+| audit | none | as in `ci.yml`, so a new advisory is noticed even without a pull request |
+
+`-rs` lists the skipped tests with their reasons at the end of the job's log; `--junitxml`
+writes the results to `live.xml` in JUnit XML, one entry per test with its outcome and the
+message of a failure or skip.
+
+**The live summary.** `live_summary.py` turns `live.xml` into the run's summary page:
+
+```
+Account checks: not run (DataLimitError)
+
+**Passed (14)**
+
+- `test_daily_prices_have_the_sample_s_shape`
+- ...
+
+**Failed (0)**
+
+**Not checked (4)**
+
+- `test_exchanges_have_the_sample_s_shape`: account refused: DataLimitError
+- ...
+```
+
+- A skip whose reason starts with "eodhd.com refused EODHD_API_TOKEN (" is shown as "account
+  refused: <error type>"; other skips keep their reason. A failure shows the first line of its
+  message; an error in a fixture counts as failed.
+- The first line says whether the account's tests ran: "not run" with each error type of a
+  refusal, or with "EODHD_API_TOKEN is not set" when the secret is missing; "run" otherwise. It
+  tells a quiet night from a checked one.
+- The script uses the standard library only and is unit-tested under the coverage gate
+  (`.github/scripts/` is in the coverage source, QUALITY-S02). The tests load it by its path,
+  since `.github/scripts/` is no package.
+- The live tests themselves skip when the account is refused (`_request_with_account_token` in
+  `tests/live/test_eodhd_contract.py`); the script only makes that readable. A failure among the
+  tests that use the demo token fails the job, and so the run.
+- Each night's summary stands alone: nothing records across nights when the account checks last
+  ran.
+
+### 16.5 The container fixture
+
+A pure function decides where the integration tests run, so its branches are unit-tested with
+plain values, without Docker or a database (CI-T13; `1_constitution.md` 5.1, rule 1):
+
+`choose_test_database(environment: Mapping[str, str], docker_available: bool) -> Override | Container | Skip`
+
+| `QUESTDB_TEST_*` set | Docker answers | Result |
+| -------------------- | -------------- | ------ |
+| yes | either | `Override(host, ports, user, password)` |
+| no | yes | `Container(image)`: `QUESTDB_TEST_IMAGE` if set, else `questdb/questdb:10.0.1` |
+| no | no | `Skip("No test QuestDB: set QUESTDB_TEST_* or install Docker")` |
+
+A partial or empty set of the variables counts as unset. The session fixture `questdb_config`
+calls the function, then does the I/O:
+
+1. **Override:** stop the run (exit code 3) if the instance is the application's QuestDB;
+   connect within 2 s or skip; build the `Config`.
+2. **Container:** start the image as a testcontainers `DockerContainer` with
+   `QDB_LINE_AUTO_CREATE_NEW_COLUMNS=false`, exposing 8812 (SQL) and 9000 (HTTP); wait until
+   `SELECT 1` succeeds, at most 60 s; build the `Config` from the container's host and mapped
+   ports (user `admin`, password `quest`); stop and remove the container when the session ends.
+3. **Skip:** `pytest.skip` with the message.
+
+- **Windows:** GitHub's Windows runners can't run Linux containers, so the integration tests run
+  on Linux in CI. Locally on Windows, Docker Desktop with Linux containers works; without it, the
+  override with a local test service stays.
+- **Pinned version:** 10.0.1, the version the error-message tests were written against (`SELECT
+  build()` on 2026-10-19). Raising it is a deliberate change, prepared by the nightly run against
+  `latest` (CI-S10).
+
+### 16.6 Pinned actions and Dependabot
+
+- **Why pin:** `uses: actions/checkout@v4` names a tag, and the owner of the action can move a
+  tag to any commit. A hijacked account can thus make every workflow that uses `@v4` run new
+  code, with that workflow's token and secrets; this happened to the widely used action
+  `tj-actions/changed-files` in March 2025. A commit SHA can't be moved. The comment with the
+  version (`# v4.2.2`) keeps it readable.
+- **Dependabot:** pinned versions don't update themselves. `.github/dependabot.yml` has one
+  entry, `package-ecosystem: github-actions` with `interval: weekly`: once a week, Dependabot
+  looks for newer versions of each action and opens one pull request per update, replacing SHA
+  and comment. CI runs on it; once it's green and reviewed, it is merged by hand.
+- **Python dependencies aren't included.** The lock file is updated deliberately, about once a
+  month or for an advisory: `uv lock --upgrade` in one pull request of its own, so that the
+  integration tests check the new pandas, psycopg and QuestDB client together, and the history
+  shows one update instead of a pull request per package. The *audit* job reports advisories in
+  between.
+
+### 16.7 Known limitations
+
+None.
 
 ---
 
@@ -1066,3 +1272,10 @@ None besides the known gaps of `3_specs.md` 13.2.
 | QuestDB runs with `line.auto.create.new.columns=false` (section 1.4). | A field the provider starts to send must not silently become a new column. | Such a write fails with `SchemaMismatchError` (STORAGE-S13). The code depends on the setting but does not check it. |
 | Records with a designated timestamp before 1970 are dropped before writing and counted in the log. | QuestDB cannot store timestamps before the Unix epoch. | Early history of old instruments (e.g. IBM before 1970) is missing (COR-9). |
 | Partitioning: daily bars and fundamentals by year, minute bars by day; indexes on `exchange_code` and `symbol_code` of the price tables. | Partitions sized to the data volume; reads filter by exchange and symbol. | Minute data partitioning is to be measured again (`ingestion-scale`). |
+| The repository is public on GitHub from the start. | GitHub Actions minutes are free and unlimited for public repositories. | Logs, issues and pull requests are visible to anyone, so no secret may reach them; the license follows in `publishing-readiness`. |
+| `uv.lock` is tracked; the version ranges of `pyproject.toml` stay (DG-9). | CI installs the same versions on every run; library users still resolve against the ranges. | The lock is upgraded deliberately, all packages at once (section 16.6), and every job fails on a lock that doesn't match `pyproject.toml`. |
+| The unit tests run in CI with Python 3.12 and the newest Python release that has had its first bugfix release (DG-9). | Covers the supported range at half the cost of testing every version, without the red checks of packages not yet built for a new release. | The versions between aren't tested; the newest is raised by hand. |
+| The integration tests run against a QuestDB container started through testcontainers, with `QUESTDB_TEST_*` as override. | The same behaviour on any machine with Docker and in CI; the override keeps machines without Docker working. | Docker or a hand-started test instance is needed for the integration tests; the pinned QuestDB version is raised deliberately. |
+| The live tests run nightly with the account's token; tests the account can't run count as "not checked". | Provider changes are noticed within a day, and a refused account must read neither as a failure nor as a pass. | A night with the account refused stays green; only the summary's first line tells it from a checked night. |
+| Dependencies are audited with `pip-audit` on the exported lock, installed from the dependency group `audit`. | It reads a requirements file and uses PyPI's advisory data, without an account; the group puts the tool and its dependencies into `uv.lock` with hashes. | The audit runs on every pull request, every push to `main` and nightly, and a finding fails the job. |
+| GitHub actions are referenced by their full commit SHA; Dependabot proposes the updates. | A tag can be moved to other code, a SHA can't (section 16.6). | One pull request per new version of an action, merged by hand. |

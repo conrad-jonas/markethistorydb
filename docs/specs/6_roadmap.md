@@ -44,8 +44,8 @@ the behaviour as it is.
 ## 2 Planned features
 
 The planned features in roadmap order. `#` is a feature's position and the number of its folder
-`planned_features/<nn>_<feature>/` (`1_constitution.md`, sections 6.3 and 6.5); the states are
-those of section 6.3.
+`planned_features/<nn>_<feature>/`, after its merge `archive/<nn>_<feature>/`
+(`1_constitution.md`, sections 6.3 and 6.5); the states are those of section 6.3.
 
 - **A Planned feature** has a full row. Its requirements are those it works on: those of the
   known gaps of `3_specs.md` naming it, and those assigned to it when it was planned. Writing the
@@ -56,7 +56,7 @@ those of section 6.3.
 
 | # | Milestone | Feature | Kind | State | Scope | Requirements | Depends on |
 | - | --------- | ------- | ---- | ----- | ----- | ------------ | ---------- |
-| 1 | M0 | `continuous-integration` | — | In progress | — | QA-4, QA-7, QA-11 | — |
+| 1 | M0 | `continuous-integration` | — | Merged (2026-11-29) | — | QA-4, QA-7, QA-11 | — |
 | 2 | M0 | `test-suite-hardening` | — | Ready | — | COR-5, QA-5, QA-6 | — |
 | 3 | M0 | `data-integrity-checks` | — | Ready | — | COR-17, QA-13 | — |
 | 4 | M0 | `code-hygiene` | — | Ready | — | COR-4, COR-12, OPS-2, QA-14 | — |
@@ -109,7 +109,7 @@ are written once it is decided (section 6.3).
 | DG-6 | Formats and paging of large results, and whether QuestDB's export endpoint `/exp` delivers them; with a cursor a client can resume from by time | `query-layer` | `rest-api` | Open |
 | DG-7 | Concurrency of the fetch: threads or asyncio, and how concurrent requests share the provider's rate limit, also across processes | `ingestion-scale` | — | Open |
 | DG-8 | Partitioning of the minute bars: by day, week or month | `ingestion-scale` | — | Open |
-| DG-9 | Lock file and the Python versions tested | `continuous-integration` | — | Decided |
+| DG-9 | Lock file and the Python versions tested | `continuous-integration` | — | Settled (2026-11-29) |
 | DG-10 | Database client: QuestDB's pooled client over QWP, or psycopg and the ILP `Sender` as today; for long-running processes as well as runs | `connection-reuse` | — | Open |
 | DG-11 | Package name on PyPI | `publishing-readiness` | — | Open |
 | DG-12 | Instrument identity: a natural key (symbol and MIC) or a surrogate key with a mapping | `target-architecture` | `provider-interface` | Open |
