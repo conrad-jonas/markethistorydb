@@ -1013,7 +1013,7 @@ which is replaced by `***`.
 | `src/markethistorydb/` | the package (src layout) |
 | `README.md` | install, QuestDB settings, CLI and library usage, conventions, errors and exit codes, tests |
 | `.env.example` | the environment variables (chapter CONFIG) |
-| `uv.lock` | the resolved versions of every dependency, tracked in git (PACKAGING-S04); CI installs exactly these (CI-S06) |
+| `uv.lock` | the resolved versions of every dependency, tracked in git (PACKAGING-S04); CI installs exactly these (CI-S06), except the wheel of *build* |
 | `.github/` | the workflows, their scripts and Dependabot's configuration (chapter CI) |
 
 ### 14.2 Entry points
@@ -1105,7 +1105,7 @@ step even inside a pipe.
 | --- | ------ | ------ | ----- | -------- |
 | unit | `ubuntu-latest`, `windows-latest` | 3.12, the newest with an x.y.1 release | `uv run pytest -m unit --cov` | yes (4 jobs) |
 | integration | `ubuntu-latest` | 3.12 | `uv run pytest -m integration`; the fixture starts the container (section 16.5). Then a step lists the QuestDB images on the runner and fails if a QuestDB container is left or the containers can't be listed (CI-T14) | yes |
-| build | `ubuntu-latest` | 3.12 | `uv build`; check the wheel's file list; install the wheel into a new environment; run `markethistorydb --help` and `python -m markethistorydb --help` | yes |
+| build | `ubuntu-latest` | 3.12 | `uv build`; check the wheel's file list; install the wheel into a new environment, against the version ranges (`uv pip install`); run `markethistorydb --help` and `python -m markethistorydb --help` | yes |
 | audit | `ubuntu-latest` | 3.12 | `uv export --locked --format requirements-txt`, without platform markers, into `pip-audit` | yes |
 | lint | `ubuntu-latest` | 3.12 | `uv run ruff check --output-format github`; `check_workflows.sh` (pinned actions, no token for pull requests) | no |
 | types | `ubuntu-latest` | 3.12 | `uv run pyright --outputjson`, turned into annotations by `pyright_annotations.jq` | no |
@@ -1273,7 +1273,7 @@ None.
 | Records with a designated timestamp before 1970 are dropped before writing and counted in the log. | QuestDB cannot store timestamps before the Unix epoch. | Early history of old instruments (e.g. IBM before 1970) is missing (COR-9). |
 | Partitioning: daily bars and fundamentals by year, minute bars by day; indexes on `exchange_code` and `symbol_code` of the price tables. | Partitions sized to the data volume; reads filter by exchange and symbol. | Minute data partitioning is to be measured again (`ingestion-scale`). |
 | The repository is public on GitHub from the start. | GitHub Actions minutes are free and unlimited for public repositories. | Logs, issues and pull requests are visible to anyone, so no secret may reach them; the license follows in `publishing-readiness`. |
-| `uv.lock` is tracked; the version ranges of `pyproject.toml` stay (DG-9). | CI installs the same versions on every run; library users still resolve against the ranges. | The lock is upgraded deliberately, all packages at once (section 16.6), and every job fails on a lock that doesn't match `pyproject.toml`. |
+| `uv.lock` is tracked; the version ranges of `pyproject.toml` stay (DG-9). | CI tests with the same versions on every run; library users still resolve against the ranges. | The lock is upgraded deliberately, all packages at once (section 16.6), and every job fails on a lock that doesn't match `pyproject.toml`. Only *build* installs its wheel against the ranges, as a user would (CI-S04), so a new release within them can fail it without a change in the repository. |
 | The unit tests run in CI with Python 3.12 and the newest Python release that has had its first bugfix release (DG-9). | Covers the supported range at half the cost of testing every version, without the red checks of packages not yet built for a new release. | The versions between aren't tested; the newest is raised by hand. |
 | The integration tests run against a QuestDB container started through testcontainers, with `QUESTDB_TEST_*` as override. | The same behaviour on any machine with Docker and in CI; the override keeps machines without Docker working. | Docker or a hand-started test instance is needed for the integration tests; the pinned QuestDB version is raised deliberately. |
 | The live tests run nightly with the account's token; tests the account can't run count as "not checked". | Provider changes are noticed within a day, and a refused account must read neither as a failure nor as a pass. | A night with the account refused stays green; only the summary's first line tells it from a checked night. |

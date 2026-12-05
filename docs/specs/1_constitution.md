@@ -385,7 +385,7 @@ order. A feature may correct the files of a Ready feature, in a commit of its ow
 | **Run ledger** | A small pure object that tracks one fetch run: successes, failures, the streak of consecutive failures, whether to abort, and the summary. |
 | **Run summary** | A page of each workflow run; Markdown that a step appends to the file named by `$GITHUB_STEP_SUMMARY` appears there. |
 | **Runner** | The machine a job runs on, provided by GitHub (`ubuntu-latest`, `windows-latest`); it starts empty and is thrown away after the job. |
-| **Secret** | A value stored encrypted by GitHub, e.g. the eodhd token, handed to a job as an environment variable and masked as `***` in its logs. |
+| **Secret** | A value stored encrypted by GitHub, e.g. the eodhd token, handed to a job as an environment variable and masked as `***` in its logs; GitHub doesn't guarantee the masking of a value derived from it. |
 | **Spike** | A short, time-boxed experiment (usually under a day) that answers a technical question before a design is committed to. |
 | **Status quo** | The behaviour and design implemented today, described in `3_specs.md`, `4_design.md` and `5_test.md`. |
 | **Step** | One command of a job (`run: uv run pytest …`) or one action. |

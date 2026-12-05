@@ -28,7 +28,7 @@ Counts as collected on 2026-11-26 (643 in total, parametrised cases counted one 
   - `uv run pytest` runs all three levels. Live tests run by default (QA-6 is Open).
 - **Integration tests** run against the QuestDB named by `QUESTDB_TEST_HOST`,
   `QUESTDB_TEST_PG_PORT` and `QUESTDB_TEST_HTTP_PORT` (optionally `QUESTDB_TEST_USER`,
-  `QUESTDB_TEST_PASSWORD`), from the environment or `.env`, if these are set. Otherwise they
+  `QUESTDB_TEST_PASSWORD`), from the environment or `.env`, if all three are set. Otherwise they
   start QuestDB 10.0.1 as a container for the session, if Docker answers (`QUESTDB_TEST_IMAGE`
   names another image), and remove it afterwards (CI-S11).
   - They are skipped with neither, or when the named instance cannot be reached within 2 s.
