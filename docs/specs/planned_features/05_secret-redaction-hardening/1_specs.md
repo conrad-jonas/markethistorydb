@@ -34,7 +34,7 @@ the package doesn't own. And nothing checks the code for common security mistake
 | ------ | -- | ------------- | --------- |
 | MODIFIED | STORAGE-S18 | A failed statement, a table that does not exist, an unreachable database and a rejected login all raise `QueryError`. | LIB-4 |
 | ADDED | STORAGE-S23 | **The database password stays out of errors:** no error of the database layer contains the database password, neither the `DbError` of `setup`, a `QueryError` nor an `InsertError`, and nor does the error it is chained to. This holds for a rejected login over SQL and over the ingestion interface; the latter raises `InsertError` at once, without retrying (STORAGE-S14). | QA-8 |
-| MODIFIED | CI-S11 | Without `QUESTDB_TEST_*`, the integration tests start QuestDB 10.0.1 once per session as a container, with `line.auto.create.new.columns=false` and a login required over HTTP, as over SQL (user `admin`, password `quest`), wait until it answers SQL, and run against its mapped ports; the container is removed after the session. The version is pinned and raised deliberately. | QA-7 |
+| MODIFIED | CI-S11 | Without `QUESTDB_TEST_*`, the integration tests start QuestDB 10.0.1 once per session as a container, with `line.auto.create.new.columns=false` and a login required over HTTP, as over SQL (user `admin`, password `quest`), wait until it answers SQL, and run against its mapped ports; the container is removed after the session. The version is pinned and raised deliberately; `QUESTDB_TEST_IMAGE` names another image instead, e.g. `questdb/questdb:latest` (CI-S10). | QA-7 |
 
 ### Security checks
 
@@ -46,13 +46,12 @@ the package doesn't own. And nothing checks the code for common security mistake
 
 | Change | ID | Specification | Satisfies |
 | ------ | -- | ------------- | --------- |
-| MODIFIED | PACKAGING-S03 | `uv sync` installs it for development, together with the development tools: pytest with the plugins pytest-cov, pytest-timeout and pytest-socket, hypothesis, testcontainers, ruff and pyright. `pip install .` installs it as a package. The README says so. (testcontainers and pyright come with `continuous-integration`.) | DIST-1, DIST-6 |
+| MODIFIED | PACKAGING-S03 | `uv sync` installs it for development, together with the development tools: pytest with the plugins pytest-cov, pytest-timeout and pytest-socket, hypothesis, testcontainers, ruff and pyright. The dependency audit's tool, pip-audit, is in a group of its own, `audit`. `pip install .` installs it as a package. The README says so. | DIST-1, DIST-6 |
 
 ## Not done
 
 | Item | Where | Why |
 | ---- | ----- | --- |
-| Dependencies audited for known vulnerabilities, the other half of QA-11 | `continuous-integration` | CI-S05 |
 | TLS for the database connections, once the database leaves localhost | `connection-reuse` | CLD-8: the TLS options belong to the database sessions that feature introduces |
 | API keys, TLS and the bind address of the REST API (API-11 to API-13) | `rest-api` | there is no REST API yet |
 | A security review of the whole code beyond the lint rules | `release-1-0` | its scope holds the security review |

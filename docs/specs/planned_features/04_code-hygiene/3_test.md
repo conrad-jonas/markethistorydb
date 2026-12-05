@@ -49,7 +49,7 @@ PROVIDER-S20 alone.
 | Change | ID | Test case | Verifies | Level | Status | Implemented by |
 | ------ | -- | --------- | -------- | ----- | ------ | -------------- |
 | ADDED | QUALITY-T11 | Given `src/` and `tests/`, then `ruff check` reports no finding and `ruff format --check` no file to reformat, with the configuration of QUALITY-S11; no file starts with a shebang. | QUALITY-S11 | static | Missing | the *lint* job; `[tool.ruff]` in `pyproject.toml` |
-| MODIFIED | CI-T03 | A run of `ci.yml` shows four *unit* jobs (Linux and Windows, each with Python 3.12 and the newest stable Python release), and *integration*, *build*, *audit*, *lint* and *types*; *types* reports findings without failing the run. | CI-S03 | ci | Missing | the first run after issue 6 |
+| MODIFIED | CI-T03 | A run of `ci.yml` shows four *unit* jobs (Linux and Windows, each with Python 3.12 and the newest Python release that has had its first bugfix release), and *integration*, *build*, *audit*, *lint* and *types*; *types* reports findings without failing the run. | CI-S03 | ci | Missing | the first run after issue 6 |
 | ADDED | CI-T15 | Given a pull request with a ruff finding, or a file that `ruff format` would change, then *lint* fails and GitHub refuses the merge. | CI-S03, QUALITY-S11 | ci | Missing | demonstration pull request |
 
 ## Tests removed

@@ -6,7 +6,7 @@
 | ---- | ----- |
 | Token in the header | `fetch/eodhd/request_data.py`, `fetch/eodhd/url.py`, the four request classes in `fetch/eodhd/`; `tests/conftest.py` (`scripted_api`, `routed_api`), the request tests, `tests/live/test_eodhd_contract.py` |
 | Masking | `utils/redact.py`, `utils/logger.py`, `utils/__init__.py`, `cli.py`; `tests/unit/utils/test_redact.py`, `tests/unit/utils/test_logger.py`, `tests/unit/test_cli.py` |
-| Password in database errors | `tests/integration/db/io/test_query.py`, `tests/integration/setup/test_main.py`, `tests/integration/db/io/test_insert.py`; the container fixture of `continuous-integration`; `README.md` (QuestDB server settings) |
+| Password in database errors | `tests/integration/db/io/test_query.py`, `tests/integration/setup/test_main.py`, `tests/integration/db/io/test_insert.py`; `tests/integration/conftest.py` (the container fixture, `4_design.md` 16.5); `README.md` (QuestDB server settings) |
 | Security lint | `pyproject.toml` |
 | hypothesis | `pyproject.toml`, `uv.lock`, `.gitignore`, `README.md` (development section); `tests/unit/fetch/eodhd/test_url.py` |
 
@@ -244,6 +244,8 @@ What the ignores mean:
   `mask_secrets`. 13.3 becomes "Masking of secrets", with the rule and the places of section 3.
 - **14.1 (project files):** hypothesis in the development group; `.hypothesis/` ignored.
 - **15 (QUALITY):** the row for lint names the `S` rules and their per-file ignores.
+- **16.5 (CI, the container fixture):** the container requires a login over HTTP as well
+  (`QDB_HTTP_USER`, `QDB_HTTP_PASSWORD`).
 - **Appendix A:**
   - "The API token is masked twice" becomes "Secrets are masked twice", by name and, from 8
     characters, by value.

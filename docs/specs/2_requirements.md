@@ -78,7 +78,7 @@ Every requirement of the project, implemented or not.
 | COR-14 | Data-quality findings shall be stored so that users of every interface can query them. | Logs rotate, and library users never see them. | Should | Open |
 | COR-15 | Every stored record shall be traceable to the run and the time it was stored. | Needed to explain and reproduce any value. | Should | Open |
 | COR-16 | Every run shall record the providers it used, its parameters and the software version. | Needed to explain and reproduce any run. | Should | Open |
-| COR-17 | Changes in a provider's interface or data semantics shall be detected by regular automated checks. | Provider changes must be noticed before they corrupt stored data. | Should | Partial: checks of fields and types exist; value semantics are not checked; not scheduled |
+| COR-17 | Changes in a provider's interface or data semantics shall be detected by regular automated checks. | Provider changes must be noticed before they corrupt stored data. | Should | Partial: the checks of fields and types run nightly; value semantics are not checked |
 | COR-18 | For every bar interval, what a bar's timestamp stands for (the start of its interval, its end, or its trading date) shall be documented and be the same for all bars of that interval. | A client must know when a bar's values were final; reading a bar's start as its end lets a backtest see a close before it happened. | Must | Partial: a daily bar's timestamp is its trading date; whether a minute bar's timestamp is the start or the end of its minute is not documented |
 
 ## 3 Data for backtesting (BT)
@@ -147,7 +147,7 @@ Every requirement of the project, implemented or not.
 | LIB-4 | All errors the library raises on purpose shall share one documented base class, with distinct subclasses for errors callers handle differently. | Callers need to catch errors selectively. | Must | Done |
 | LIB-5 | The public API shall be declared explicitly and be distinguishable from internal modules. | Users must know what they can rely on. | Must | Partial: entry points exist; no explicit declaration |
 | LIB-6 | Every public function, class and method shall be documented, including its parameters, return value and the errors it raises. | Users work from the documentation. | Must | Partial: some read methods are undocumented |
-| LIB-7 | The public API shall carry type information that static type checkers use. | Users' type checkers need it. | Must | Partial: type annotations exist; not published as typed, not checked |
+| LIB-7 | The public API shall carry type information that static type checkers use. | Users' type checkers need it. | Must | Partial: type annotations exist; not published as typed; the type checker only reports |
 | LIB-8 | A program shall be able to close a client and release everything it holds (database connections, HTTP sessions) at a moment it chooses, instead of when the program ends. | Long-running programs such as notebooks and servers would otherwise keep connections open. | Must | Open |
 | LIB-9 | A fetch shall report its outcome to the calling program as a value: what was requested, stored and failed, and why. | Programs must not have to parse logs to retry failures. | Must | Open |
 | LIB-10 | The installed version shall be retrievable at run time. | Needed for bug reports and compatibility checks. | Should | Open |
@@ -205,14 +205,14 @@ Every requirement of the project, implemented or not.
 | QA-1 | Behaviour shall be verified on three levels: isolated units without network or database, integration with a real database, and the contract of the real provider. | Each level catches different faults. | Must | Done |
 | QA-2 | The unit tests shall execute every line and branch of the code. | Untested code is unknown code. | Must | Done |
 | QA-3 | Tests shall never run against a production database. | Integration tests delete data. | Must | Done |
-| QA-4 | Every change shall be checked automatically (lint, types, architecture rules, tests, build) before it is merged. | Keeps quality from depending on discipline alone. | Must | Open |
+| QA-4 | Every change shall be checked automatically (lint, types, architecture rules, tests, build) before it is merged. | Keeps quality from depending on discipline alone. | Must | Partial: tests, build and audit block a merge; lint and types only report; architecture rules aren't checked |
 | QA-5 | The test suite shall enforce its own rules automatically: unknown markers, new warnings, hanging tests and unit tests using the network fail the run. | Conventions decay unless enforced. | Must | Open |
 | QA-6 | Running the default test suite shall cost nothing: no paid provider requests. | Contributors clone and run the tests. | Must | Open |
-| QA-7 | Integration tests shall run reproducibly on any machine and in CI without manual database setup. | A hand-configured test database can't be reproduced. | Must | Partial: the tests set up their tables themselves, but need a hand-started test database |
+| QA-7 | Integration tests shall run reproducibly on any machine and in CI without manual database setup. | A hand-configured test database can't be reproduced. | Must | Done |
 | QA-8 | Secrets (API tokens, database password) shall never appear in logs, error messages or other output, in any encoding. | Logs and errors get shared. | Must | Partial: the token is masked in its plain form only |
 | QA-9 | Secrets shall not appear in the printed form of configuration objects. | Configuration objects end up in logs and tracebacks. | Must | Done |
 | QA-10 | Values received from outside shall not be able to change connection settings or requests. | Prevents injection. | Must | Done |
-| QA-11 | Dependencies shall be checked for known vulnerabilities, and the code for common security mistakes, automatically. | Expected of a published package. | Must | Open |
+| QA-11 | Dependencies shall be checked for known vulnerabilities, and the code for common security mistakes, automatically. | Expected of a published package. | Must | Partial: dependencies are audited; the code isn't checked for security mistakes yet |
 | QA-12 | Test doubles shall fail when the real interface they stand in for changes. | Otherwise tests stay green while the code breaks. | Should | Open |
 | QA-13 | Performance (run time, provider requests, connections, memory, read throughput, write amplification) shall be measured against a baseline, and regressions detected. | Scalability needs evidence. | Should | Open |
 | QA-14 | The code shall pass a configured linter and follow a consistent style: naming, logging, no dead code. | Readability and maintainability. | Should | Open |

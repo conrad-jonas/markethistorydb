@@ -118,7 +118,7 @@ ignore = ["DTZ"]
   `uv run ruff format --check`, and loses `continue-on-error`.
 - **Branch protection:** *lint* joins the required checks of `main` (CI-S01).
 - **Pinned actions:** CI-T08's check of pinned actions runs in *lint*
-  (`continuous-integration`), so from then on it blocks a merge as well.
+  (`4_design.md` 16.3), so from then on it blocks a merge as well.
 - **README:** its development section names `uv run ruff check` and `uv run ruff format`.
 
 ## 3 Unused code
@@ -358,7 +358,7 @@ Client.fetch
 | Item | Where | Why |
 | ---- | ----- | --- |
 | `__all__`, and with it the end of the `F401` ignore | `library-contract` | decided on 2026-10-24: the public names are that feature's decision |
-| *types* required (pyright) | `library-contract` | `continuous-integration`, `2_design.md` 3.2 |
+| *types* required (pyright) | `library-contract` | `4_design.md` 16.3 |
 | Security rules (`S`) | `secret-redaction-hardening` | QA-11 |
 | Docstring rules (`D`) | nowhere: not used | `D401` demands the imperative mood, against the project's third-person convention. `library-contract` documents the public API. |
 | A check for unused functions and classes (e.g. vulture) | nowhere: dropped | ruff finds unused imports and variables only. Code kept alive by its own tests, as here, needs a review either way, and such a tool would need a whitelist for the column constants that the code reads through `ALL_COLUMNS`. |
@@ -433,5 +433,7 @@ Client.fetch
   added.
 - **15 (QUALITY):** a row for lint and format (QUALITY-S11): `[tool.ruff]` in `pyproject.toml`
   and the *lint* job.
+- **16.2, 16.3 (CI):** *lint* joins the required checks and loses `continue-on-error`, and runs
+  `ruff format --check` too; the bullet on the reporting jobs keeps *types* only.
 - **Appendix A:** rows for the HTTP session per fetch and the floating-point daily volume.
 - **Known limitations:** besides 7.6, no row is removed.

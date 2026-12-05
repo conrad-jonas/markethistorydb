@@ -10,7 +10,7 @@ The suite enforces none of its own rules. An unknown marker passes silently, a n
 scrolls by, a hanging test blocks the run, nothing notices a unit test that reaches the network,
 and a plain `pytest` spends calls of the account. Two needs that the code meets are verified by
 no test: that data read back equals the data written (COR-4), and that runs one after the other
-leave no gap and no duplicate (COR-5). And 12 of the 21 Missing test cases of `5_test.md` check
+leave no gap and no duplicate (COR-5). And 12 of the 20 Missing test cases of `5_test.md` check
 behaviour that stays as it is. M0 is the safety net for the refactorings of M2
 (`testable-core`), so these come first.
 
@@ -41,8 +41,8 @@ behaviour that stays as it is. M0 is the safety net for the refactorings of M2
 - **Missing test cases whose behaviour a later feature changes.** Each becomes a MODIFIED test
   case of that feature, written against the new behaviour: PRICES-T12, FUND-T03, RUNS-T05
   (`ingestion-efficiency`), CLI-T03 (`publishing-readiness`), ACCESS-T10 (`query-layer`). The
-  other Missing cases have their feature already: FUND-T12 (`data-integrity-checks`), CLIENT-T11
-  (`library-contract`), PACKAGING-T01 and T03 (`continuous-integration`, CI-T05).
+  other Missing cases have their feature already: FUND-T12 and CI-T11 (`data-integrity-checks`),
+  CLIENT-T11 (`library-contract`).
 - **A local smoke test of the installed console script.** CI-T05 runs the installed command from
   the built wheel on every pull request. A subprocess test in the development environment would
   add little, and once past the argument parsing it would load the repository's `.env` (CLI-S02)
@@ -70,8 +70,8 @@ behaviour that stays as it is. M0 is the safety net for the refactorings of M2
 
 | Change | ID | Specification | Satisfies |
 | ------ | -- | ------------- | --------- |
-| MODIFIED | QUALITY-S04 | Every integration test starts on exactly the tables `setup` creates, all empty, which it sets up itself: tables `setup` doesn't create, such as the copy left by an interrupted deletion (STORAGE-S20), are dropped first. The instance is the container of CI-S11 or the one named by the override. (Builds on the text of `continuous-integration`.) | QA-7 |
-| MODIFIED | PACKAGING-S03 | `uv sync` installs it for development, together with the development tools: pytest with the plugins pytest-cov, pytest-timeout and pytest-socket, testcontainers, ruff and pyright. `pip install .` installs it as a package. The README says so. (testcontainers and pyright come with `continuous-integration`.) | DIST-1, DIST-6 |
+| MODIFIED | QUALITY-S04 | Every integration test starts on exactly the tables `setup` creates, all empty, which it sets up itself: tables `setup` doesn't create, such as the copy left by an interrupted deletion (STORAGE-S20), are dropped first. The instance is the container of CI-S11 or the one named by the override. | QA-7 |
+| MODIFIED | PACKAGING-S03 | `uv sync` installs it for development, together with the development tools: pytest with the plugins pytest-cov, pytest-timeout and pytest-socket, testcontainers, ruff and pyright. The dependency audit's tool, pip-audit, is in a group of its own, `audit`. `pip install .` installs it as a package. The README says so. | DIST-1, DIST-6 |
 
 ### Data read back and series across runs
 
