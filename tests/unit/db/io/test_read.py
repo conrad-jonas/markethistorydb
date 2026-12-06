@@ -50,7 +50,7 @@ def test_a_sector_is_looked_up_by_symbol_and_exchange():
 @pytest.mark.parametrize("lookup", [
     lambda read: read.symbol("AAPL", "NASDAQ", TimeFrame.DAILY, SymbolStatus.ACTIVE),
     lambda read: read.sector("AAPL", "NASDAQ"),
-])
+], ids=["symbol", "sector"])
 def test_a_duplicated_unique_key_is_a_query_error_naming_the_record(lookup):
     with pytest.raises(QueryError) as excinfo:
         lookup(Read(RecordingQuery([("AAPL",), ("AAPL",)])))

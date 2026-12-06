@@ -26,7 +26,8 @@ The project is managed with uv. Never call `python` or `pip` directly.
   `.env`); without them, a QuestDB container if Docker answers, skipped otherwise. They refuse to
   run against the application's database.
 - `uv run pytest -m live`: contract tests against the real eodhd.com API. They spend calls of the
-  account behind `EODHD_API_TOKEN`: run them only when asked. A plain `uv run pytest` includes them.
+  account behind `EODHD_API_TOKEN`: run them only when asked. A plain `uv run pytest` leaves them
+  out.
 - `uv run ruff check`: lint. Ruff has no configuration yet and reports existing findings; the
   feature `code-hygiene` configures it and fixes them.
 - `uv run pyright`: type check of `src/`. It reports existing findings; the feature

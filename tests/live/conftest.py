@@ -1,10 +1,11 @@
 """
 Fixtures for the live tests, which call the real eodhd.com API.
 
-They run by default; -m "not live" leaves them out, e.g. without network access. Endpoints the
-public demo token serves are called with it; the others need EODHD_API_TOKEN (in the environment
-or in .env), spending API calls of that account, and are skipped without it, or when eodhd.com
-refuses it (rejected, out of calls, or not covering the endpoint).
+They run only when -m selects them, e.g. -m live; a plain pytest, or naming this directory
+without such a -m, leaves them out. Endpoints the public demo token serves are called with it;
+the others need EODHD_API_TOKEN (in the environment or in .env), spending API calls of that
+account, and are skipped without it, or when eodhd.com refuses it (rejected, out of calls, or not
+covering the endpoint).
 """
 
 from pathlib import Path
@@ -15,18 +16,23 @@ from dotenv import dotenv_values
 
 _DIRPATH_LIVE_TESTS = Path(__file__).resolve().parent
 _FILEPATH_DOTENV = _DIRPATH_LIVE_TESTS.parents[1] / ".env"
+# Seconds a test may run: one slow answer and a retry, but not an hour of waiting for the rate limit
+_TEST_TIMEOUT_IN_SECS = 300
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]):
     """
-    Marks every test in this directory with the live marker, so that -m "not live" leaves them
-    out.
+    Marks every test in this directory with the live marker, which leaves them out unless -m
+    selects them, and gives each the time limit of a live test, unless the test, its class or its
+    module declares a limit of its own.
 
     :param items: Every collected test of the session
     """
     for item in items:
         if item.path.is_relative_to(_DIRPATH_LIVE_TESTS):
             item.add_marker(pytest.mark.live)
+            if item.get_closest_marker("timeout") is None:
+                item.add_marker(pytest.mark.timeout(_TEST_TIMEOUT_IN_SECS))
 
 
 @pytest.fixture(scope="session")
