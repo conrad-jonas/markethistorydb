@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 import json
 
+from markethistorydb.errors import QueryError
+
 # Sample payloads of the eodhd.com endpoints, trimmed from real responses where the public demo
 # token serves them (eod, intraday, fundamentals) and written after the documented format
 # otherwise (exchanges-list, exchange-symbol-list)
@@ -221,15 +223,21 @@ class RecordingQuery:
     """
     Stands in for db.io.Query: records every statement with its parameters and answers from a
     queue of result sets, repeating the last one.
+
+    With *fail_at*, the statement at that position (1 for the first) is recorded and then raises
+    QueryError, as the real Query does for a statement the database rejects.
     """
 
-    def __init__(self, *results: list[tuple]):
+    def __init__(self, *results: list[tuple], fail_at: int | None = None):
         self.statements: list[tuple[str, list[Any]]] = []
         self._results: list[list[tuple]] = list(results) or [[]]
+        self._fail_at = fail_at
 
     def execute(self, query, params) -> list[tuple]:
         # Rendered without a connection, as psycopg quotes identifiers and literals then
         self.statements.append((query.as_string(None), list(params)))
+        if len(self.statements) == self._fail_at:
+            raise QueryError(f"Query failed: statement {self._fail_at} rejected by the fake")
         return self._results[min(len(self.statements) - 1, len(self._results) - 1)]
 
     @property
@@ -246,11 +254,15 @@ class Recorder:
     """
     Records every method called on it, and answers with the value configured for the method.
 
-    A configured value that is callable is called with the method's arguments instead.
+    A configured value that is callable is called with the method's arguments instead. Given a
+    shared *call_log*, every call is also appended to it, under the name of the *interface*.
     """
 
-    def __init__(self, **answers: Any):
+    def __init__(self, *, interface: str = "", call_log: list[tuple[str, str, tuple, dict]] | None = None,
+                 **answers: Any):
         self.calls: list[tuple[str, tuple, dict]] = []
+        self._interface = interface
+        self._call_log = call_log
         self._answers = answers
 
     def __getattr__(self, name: str):
@@ -259,6 +271,8 @@ class Recorder:
 
         def method(*args, **kwargs):
             self.calls.append((name, args, kwargs))
+            if self._call_log is not None:
+                self._call_log.append((self._interface, name, args, kwargs))
             answer = self._answers.get(name)
             return answer(*args, **kwargs) if callable(answer) else answer
         return method
@@ -274,10 +288,15 @@ class Recorder:
 
 
 class FakeDb:
-    """Stands in for db.Database; every interface records its calls"""
+    """
+    Stands in for db.Database; every interface records its calls, and *calls* logs those of all
+    interfaces in the order they were made, as (interface, method, args, kwargs), e.g.
+    ("delete", "symbol_from_table", (...), {}).
+    """
 
     def __init__(self, **read_answers: Any):
-        self.read = Recorder(**read_answers)
-        self.insert = Recorder()
-        self.update = Recorder()
-        self.delete = Recorder()
+        self.calls: list[tuple[str, str, tuple, dict]] = []
+        self.read = Recorder(interface="read", call_log=self.calls, **read_answers)
+        self.insert = Recorder(interface="insert", call_log=self.calls)
+        self.update = Recorder(interface="update", call_log=self.calls)
+        self.delete = Recorder(interface="delete", call_log=self.calls)

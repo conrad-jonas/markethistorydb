@@ -182,7 +182,8 @@ A fake provider for the tests of PRICES-S09, in `tests/fakes.py`, built on `Fake
 - **`FakeDb.calls`:** one list that every `Recorder` of a `FakeDb` appends to as well, as
   `(interface, method, args, kwargs)`. The test of FUND-T04 asserts the order of deletion and
   write through it; today it joins `db.delete.calls + db.insert.calls`, which passes with the
-  order swapped too.
+  order swapped too. Checked on 2026-12-06: with the deletion and the write swapped in
+  `WriteFundamentalData`, the test through `FakeDb.calls` fails, and the earlier one passes.
 - **`RecordingQuery(fail_at=n)`:** the *n*-th statement raises `QueryError`, as the real `Query`
   does for a failing statement. The test of STORAGE-T32 runs a deletion once per position.
 
@@ -190,8 +191,13 @@ A fake provider for the tests of PRICES-S09, in `tests/fakes.py`, built on `Fake
 
 Before `setup`, `fresh_db` lists the tables (`SELECT table_name FROM tables()`) and drops each
 that `setup` doesn't create, e.g. `earnings_quarterly_copy` left by an interrupted deletion
-(STORAGE-S20). QuestDB's own tables (names starting with `sys.` or `telemetry`) are left alone
-(open question 3).
+(STORAGE-S20). The choice is a function of the listed names, `_stray_tables`. QuestDB's own
+tables (names starting with `sys.` or `telemetry`) are left alone, should an instance list them;
+by default it doesn't (open question 3).
+
+Checked on 2026-12-06 against the local test service: after a test left
+`earnings_quarterly_copy`, a table of its own and a record in `exchange`, the next test started
+on exactly the 13 tables `setup` creates, all empty (QUALITY-T04).
 
 ## 4 New tests
 
@@ -345,9 +351,14 @@ merges it into the global files (`1_constitution.md` 6.4).
    QUALITY-S07 needs no exception for it. The *integration* job of pull request #32 (run
    47652575303) ran with warnings as errors (Python 3.12 on Linux, testcontainers 4.15.0, docker
    7.2.0, QuestDB 10.0.1), and its 73 tests passed, none skipped.
-3. **QuestDB's own tables:** the local test service lists only the project's 13 tables in
-   `tables()`. Whether the container lists tables of its own, and under which names, is checked
-   in issue 2.
+3. **QuestDB's own tables:** answered on 2026-12-06: QuestDB 10.0.1 keeps tables of its own,
+   `telemetry`, `telemetry_config` and `sys.telemetry_wal`, and `tables()` lists none of them,
+   since `telemetry.hide.tables` is true by default. The local test service runs with the
+   defaults of these settings and lists only the project's 13 tables. The container of CI-S11
+   runs the same version and changes only `line.auto.create.new.columns`, so it lists the same;
+   this is inferred from its settings, not seen in a run, since no job prints the table list.
+   The nightly run against the newest image (CI-S10) may meet a version that lists tables of
+   its own; there the prefixes of 3.4 keep `fresh_db` from dropping them.
 
 ## 9 Changes to `4_design.md` on merge
 

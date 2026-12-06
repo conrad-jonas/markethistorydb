@@ -6,14 +6,12 @@ import pytest
 from markethistorydb.fetch.download import DownloadFundamentalData
 from markethistorydb.utils import SymbolStatus, TimeFrame
 from tests.fakes import FakeDb
+from tests.support.builders import symbol
 
-
-def _symbol(exchange_code: str) -> pd.Series:
-    return pd.Series({"symbol_code": "AAPL", "exchange_code": exchange_code, "exchange_url_code": "US"})
 
 def _run(db: FakeDb, exchange_code: str = "NASDAQ") -> bool:
     return DownloadFundamentalData(db, "TOKEN", TimeFrame.DAILY, SymbolStatus.ACTIVE).run(
-        _symbol(exchange_code))
+        symbol(exchange_code=exchange_code))
 
 
 @pytest.mark.parametrize("exchange_code", ["NYSE ARCA", "LSE", "FOREX"])

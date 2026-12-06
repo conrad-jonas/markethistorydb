@@ -5,19 +5,14 @@ import pandas as pd
 
 from markethistorydb.utils import SymbolStatus, TimeFrame
 from tests.integration.conftest import count, wait_for_count
+from tests.support.builders import daily_bars
 
-
-def _daily_prices(symbol_code: str, exchange_code: str, days: list[int]) -> pd.DataFrame:
-    return pd.DataFrame({
-        "exchange_code": exchange_code, "symbol_code": symbol_code,
-        "open": 1.0, "high": 2.0, "low": 0.5, "close": [float(day) for day in days],
-        "adjusted_close": 1.0, "volume": 100,
-        "timestamp": [datetime(2024, 1, day) for day in days]})
 
 def _store_daily(db, symbol_code: str, exchange_code: str, days: list[int]):
     before = count(db, "daily_ohlcv")
-    db.insert.ohlcv(_daily_prices(symbol_code, exchange_code, days), symbol_code, exchange_code,
-                    TimeFrame.DAILY, SymbolStatus.ACTIVE)
+    # Each bar closes at its day, so that the bars read back tell the days apart
+    bars = daily_bars(symbol_code, exchange_code, days, close=[float(day) for day in days])
+    db.insert.ohlcv(bars, symbol_code, exchange_code, TimeFrame.DAILY, SymbolStatus.ACTIVE)
     wait_for_count(db, "daily_ohlcv", before + len(days))
 
 
