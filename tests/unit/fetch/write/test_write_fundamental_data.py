@@ -47,9 +47,11 @@ def test_the_symbol_s_records_are_deleted_before_the_new_ones_are_written():
     table = tables.BalanceSheetQuarterly
     assert db.delete.called("symbol_from_table") == [
         ("AAPL", "NASDAQ", table.NAME, table.TIMESTAMP_COLUMN, table.UNIQUE_KEY_COLUMNS)]
-    assert [(name, args[1:]) for name, args, _ in db.delete.calls + db.insert.calls] == [
-        ("symbol_from_table", ("NASDAQ", table.NAME, table.TIMESTAMP_COLUMN, table.UNIQUE_KEY_COLUMNS)),
-        ("table", (table.NAME, table.TIMESTAMP_COLUMN))]
+    # The deletions and writes in the order they were made, across the interfaces of the database
+    assert [(interface, method, args[1:]) for interface, method, args, _ in db.calls
+            if interface in ("delete", "insert")] == [
+        ("delete", "symbol_from_table", ("NASDAQ", table.NAME, table.TIMESTAMP_COLUMN, table.UNIQUE_KEY_COLUMNS)),
+        ("insert", "table", (table.NAME, table.TIMESTAMP_COLUMN))]
 
 def test_only_the_tables_of_the_given_types_are_touched():
     db = FakeDb()
