@@ -6,7 +6,7 @@ import pytest
 from markethistorydb.errors import NoDataError
 from markethistorydb.fetch.download import DownloadExchangeData
 from markethistorydb.utils import TimeFrame
-from tests.fakes import FakeDb
+from tests.fakes import FakeDb, load_payload
 
 
 def _run(db: FakeDb, target_exchange_name: str | None = None) -> pd.Series:
@@ -29,6 +29,14 @@ def test_a_target_exchange_that_is_not_listed_raises_and_writes_nothing(routed_a
         _run(db, "Moon Exchange")
     # apply() on an empty frame used to call the writer once with an empty row
     assert db.read.calls == [] and db.insert.calls == []
+
+def test_a_list_without_any_selected_exchange_raises_and_writes_nothing(routed_api):
+    routed_api.override("/exchanges-list/", [exchange for exchange in load_payload("exchanges-list")
+                                             if exchange["Name"] == "Vienna Exchange"])
+    db = FakeDb(exchange=pd.Series(dtype=object))
+    with pytest.raises(NoDataError, match="Provider lists none of the supported DAILY exchanges"):
+        _run(db)
+    assert [call for call in db.calls if call[0] != "read"] == []
 
 def test_an_exchange_already_stored_is_updated_rather_than_inserted_again(routed_api):
     db = FakeDb(exchange=pd.Series(["stored"]))

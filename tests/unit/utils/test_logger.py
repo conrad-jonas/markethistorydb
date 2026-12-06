@@ -4,6 +4,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import logging
 import sys
+import time
 import warnings
 import pytest
 import requests
@@ -38,6 +39,30 @@ def test_the_api_token_is_masked_in_the_message_its_args_and_the_traceback(leak)
         line = _formatted("{0} failed, params %s".format(leak), leak, exc_info=sys.exc_info())
     assert "SECRET" not in line
     assert REDACTED in line
+
+
+# --- what a line says ----------------------------------------------------------------------
+
+# 2024-03-05 19:47:23 UTC, as seconds since the epoch: hours, minutes and seconds all differ, and
+# the hour reads differently on a 12-hour clock
+_A_MOMENT = 1709668043
+
+def test_a_line_has_the_documented_format(local_time_off_utc):
+    record = logging.LogRecord("markethistorydb.test", logging.WARNING, __file__, 0, "Disk almost full",
+                               None, None)
+    record.created = _A_MOMENT
+    # In local time, which the fixture moves off UTC where the platform allows it
+    expected_time = time.strftime("%d.%m.%Y-%H:%M:%S", time.localtime(_A_MOMENT))
+    assert logger_module._build_formatter().format(record) == f"{expected_time} - WARNING - Disk almost full"
+
+def test_the_setup_logs_the_working_directory(tmp_path, monkeypatch, reset_logging):
+    monkeypatch.chdir(tmp_path)
+    logger_module.start_logger()
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    lines = (tmp_path / logger_module.LOG_FILE_NAME).read_text(encoding="utf-8").splitlines()
+    assert [line.split(" - ", 2)[2] for line in lines] == [
+        "Logger has been set up", f"Current working directory: {tmp_path}"]
 
 
 # --- handlers ------------------------------------------------------------------------------

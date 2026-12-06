@@ -4,6 +4,7 @@ import pytest
 
 from markethistorydb.db import tables
 from markethistorydb.db.io.delete import Delete
+from markethistorydb.errors import QueryError
 from tests.fakes import RecordingQuery
 
 
@@ -52,6 +53,21 @@ def test_a_price_table_is_rebuilt_and_gets_its_indexes_back(table):
         "ALTER TABLE {0} ALTER COLUMN exchange_code ADD INDEX;".format(table.NAME),
         "ALTER TABLE {0} ALTER COLUMN symbol_code ADD INDEX;".format(table.NAME)]
     assert _swap(_delete(table))[0][1] == ["AAPL", "NASDAQ"]
+
+
+# --- a failing statement -------------------------------------------------------------------
+
+@pytest.mark.parametrize("fail_at", [1, 2, 3, 4], ids=["lookup", "copy", "drop", "rename"])
+def test_a_failing_statement_ends_the_deletion_and_keeps_the_earlier_ones(fail_at):
+    table = tables.BalanceSheetQuarterly
+    every_statement = _delete(table).texts
+    query = RecordingQuery(fail_at=fail_at)
+    with pytest.raises(QueryError):
+        Delete(query).symbol_from_table("AAPL", "NASDAQ", table.NAME, table.TIMESTAMP_COLUMN,
+                                        list(table.UNIQUE_KEY_COLUMNS))
+    # Nothing runs after the failing statement, and nothing undoes the ones before it
+    assert len(every_statement) == 4
+    assert query.texts == every_statement[:fail_at]
 
 
 # --- copies left over from an interrupted deletion -----------------------------------------
