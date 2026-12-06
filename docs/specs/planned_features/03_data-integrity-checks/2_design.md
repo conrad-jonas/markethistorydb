@@ -208,8 +208,8 @@ The step "Summary" of the nightly job *live* (`4_design.md` 16.4) pipes the Mark
   - The log is returned by `gh run view <run> --log --job <job>`.
   - So the record of a manual run (CI-T11) can quote the summary from the command line.
 - **Nothing new is exposed:**
-  - The summary holds test names, error types and skip reasons, which `pytest -rs` already
-    prints into the same log.
+  - The summary holds test names, error types and skip reasons, which pytest's closing report
+    already prints into the same log.
   - The log is as public as the summary page.
 - **Failure:** the workflow's shell runs with `pipefail`, so a failing script still fails the
   step.

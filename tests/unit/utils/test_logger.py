@@ -86,6 +86,8 @@ def test_the_level_is_applied_to_the_root_logger(tmp_path, reset_logging):
     logger_module.start_logger(tmp_path, level=logging.WARNING)
     assert logging.getLogger().level == logging.WARNING
 
+# The warning raised on purpose is shown, not turned into an error, so that it reaches the log
+@pytest.mark.filterwarnings("always::FutureWarning")
 def test_warnings_are_routed_into_the_log(tmp_path, reset_logging):
     logger_module.start_logger(tmp_path)
     warnings.warn("pandas is about to change something", FutureWarning)
