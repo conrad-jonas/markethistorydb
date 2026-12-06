@@ -7,7 +7,8 @@ from markethistorydb.errors import (AccessRightsError, AccountError, ApiError, A
                                     DataLimitError, DbError, ErrorCode, FetchError, InsertError,
                                     MarketHistoryDbError, NetworkError, NoDataError, QueryError,
                                     RateLimitError,
-                                    RequestError, StorageError, UnauthorizedError,
+                                    RequestError, SchemaMismatchError, StorageError,
+                                    UnauthorizedError,
                                     UserInterruptError)
 
 
@@ -34,7 +35,8 @@ def test_an_api_error_exposes_the_http_status_and_the_retry_after():
     (NoDataError, FetchError), (ApiError, FetchError), (AccountError, ApiError), (UnauthorizedError, AccountError),
     (DataLimitError, AccountError), (AccessRightsError, AccountError),
     (RateLimitError, ApiError), (BadGatewayError, ApiError),
-    (DbError, MarketHistoryDbError), (InsertError, DbError), (QueryError, DbError),
+    (DbError, MarketHistoryDbError), (InsertError, DbError), (SchemaMismatchError, InsertError),
+    (QueryError, DbError),
 ])
 def test_each_error_sits_where_the_documented_hierarchy_puts_it(error_class, parent):
     assert error_class.__bases__ == (parent,)

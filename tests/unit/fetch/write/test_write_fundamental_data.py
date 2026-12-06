@@ -131,6 +131,19 @@ def test_a_column_the_table_does_not_have_fails_before_the_stored_records_are_de
     assert str(excinfo.value) == ("Table balance_sheet_quarterly has no column(s) new_field_from_provider "
                                   "the records of AAPL.NASDAQ hold")
 
+def test_a_record_set_failing_the_check_keeps_its_records_and_ends_the_replacement():
+    db = FakeDb()
+    with pytest.raises(SchemaMismatchError):
+        _writer(db).replace_fundamental_data({
+            FundamentalType.EARNINGS_ANNUALLY: pd.DataFrame({"date": ["2024-12-31"], "epsActual": [6.1]}),
+            FundamentalType.BALANCE_SHEET_QUARTERLY: balance_sheet(newFieldFromProvider=["1.0", "2.0"]),
+            FundamentalType.BALANCE_SHEET_ANNUALLY: balance_sheet()})
+    replaced = TABLE_PER_FUNDAMENTAL_TYPE[FundamentalType.EARNINGS_ANNUALLY].NAME
+    # The first table is replaced; the second keeps its records, and the third is not processed
+    assert [(interface, method, args[2] if interface == "delete" else args[1])
+            for interface, method, args, _ in db.calls] == [
+        ("delete", "symbol_from_table", replaced), ("insert", "table", replaced)]
+
 def test_the_caller_s_records_are_not_modified():
     df_balance_sheet = balance_sheet()
     df_before = df_balance_sheet.copy()

@@ -1,5 +1,6 @@
 """Tests for fetch/eodhd/request_data.py: status mapping, retries, network errors, token hygiene"""
 
+import logging
 import traceback
 import pandas as pd
 import pytest
@@ -165,6 +166,18 @@ def test_the_error_raised_for_a_request_exception_does_not_carry_the_api_token(
     # format_exception walks the whole chain, the causes and contexts included
     assert "SECRET" not in "".join(traceback.format_exception(excinfo.value))
     assert REDACTED in str(excinfo.value)
+
+def test_the_retry_warning_and_the_give_up_error_name_the_url_without_the_token(scripted_api, slept, caplog):
+    # The token travels in the query string, and requests names the full URL in its exceptions
+    scripted_api.respond_with(requests.exceptions.ConnectionError(
+        "Max retries exceeded with url: /api/exchanges-list/?api_token=SECRET&fmt=json"))
+    with caplog.at_level(logging.WARNING), pytest.raises(RequestError):
+        RequestExchangeData("SECRET", TimeFrame.DAILY).get()
+    assert [record.levelname for record in caplog.records] == ["WARNING", "WARNING", "ERROR"]
+    for record in caplog.records:
+        # The URL ends before the query string
+        assert record.getMessage().startswith("Request to https://eodhd.com/api/exchanges-list/? failed")
+        assert "SECRET" not in record.getMessage()
 
 
 # --- payload shape -------------------------------------------------------------------------

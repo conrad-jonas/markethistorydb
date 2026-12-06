@@ -260,7 +260,9 @@ skips the integration tests if that fails within 2 s.
 `tests/unit/integration_support/test_guard.py`, next to the test of `choose_test_database`
 (CI-T13), runs the guard in a child pytest run: `python -m pytest -m integration
 tests/integration/setup/test_main.py`. The child gets the test process's environment without
-any `QUESTDB_*` or `EODHD_*` variable, plus the variables of the case. Each case sets every host
+any `QUESTDB_*` or `EODHD_*` variable and without `PYTEST_ADDOPTS`, plus the variables of the
+case. It may take 20 s, so that a child that hangs, e.g. on a Docker host that doesn't answer,
+fails its own test instead of reaching the time limit of the unit tests. Each case sets every host
 and port that the guard compares. The guard reads a variable that isn't set from `.env`, and the
 repository's `.env` names the real databases. Only the user and password still come from there,
 and they don't matter against a port that nothing listens on.
@@ -274,16 +276,27 @@ Nothing listens on ports 1 to 4 on an ordinary machine or runner, so a broken gu
 finds no database whose tables it could drop. The third case, no `QUESTDB_TEST_*` and no
 Docker, is covered by CI-T13.
 
+Checked on 2026-12-06 on Windows: the first case ends with exit code 3, "Refusing to run the
+integration tests" and "no tests ran"; in the second, the connection to port 1 times out after
+2 s (on Linux it is refused at once) and all 28 tests are skipped with "is not reachable".
+
 ### 4.6 Import in a fresh interpreter (CLIENT-T03)
 
 In `tests/unit/test_init.py`: a child interpreter (`sys.executable -c …`) runs in an empty
 temporary directory, with the environment minus every `QUESTDB_*` and `EODHD_*` variable. Before
 importing `markethistorydb`, its script installs an audit hook (`sys.addaudithook`) that records
 `socket.connect` and every `open` for writing, and replaces `os.environ` with a mapping that
-records which variables are read and from which module. It prints what it recorded as JSON. The
-test expects no read from a module of the package and no read of an `EODHD_*` or `QUESTDB_*`
+records which variables are read and from which module. psycopg and the QuestDB client connect
+from native code, which the audit hook doesn't see, so the script also replaces
+`psycopg.connect` and `questdb.Sender` with stand-ins that record a call, the two places the
+fixture `no_database_connection` covers (2.5). It prints what it recorded as JSON. The test
+expects no read from a module of the package and no read of an `EODHD_*` or `QUESTDB_*`
 variable from anywhere, no connection, no file opened for writing, and the directory still
-empty.
+empty. The child may take 20 s, as in 4.5.
+
+Checked on 2026-12-06: with a read from a module named `markethistorydb.…`, a socket connection,
+a file opened for writing, and calls of `psycopg.connect` and `Sender.from_conf` through the
+package's modules added to the script, each is recorded.
 
 ## 5 Not done
 
