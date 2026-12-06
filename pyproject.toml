@@ -31,8 +31,10 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# A later -m replaces this one, so -m live, -m unit and -m integration select what they name
-addopts = "-m 'not live' -ra"
+# A later -m replaces this one, so -m live, -m unit and -m integration select what they name.
+# pytest-socket's plugin is off: the unit conftest applies its guard, which the plugin would lift
+# before the fixtures are torn down.
+addopts = "-m 'not live' -ra -p no:socket"
 strict = true
 # Seconds per test, fixtures included; the integration and live conftests raise it for their tests
 timeout = 30

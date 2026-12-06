@@ -76,12 +76,15 @@ def _insert_earnings(db) -> type[tables.EarningsAnnually]:
 def _leave_copy_behind(db, table):
     """
     Creates the copy a deletion makes first, as if that deletion had been interrupted right after.
+    Waits until the copy holds every record, which QuestDB applies shortly after creating it, so
+    that the deletion starts from the copy an interrupted deletion leaves behind.
 
     :param db: Database the table lives in
     :param table: Table to copy, with every record
     """
     select(db, "CREATE TABLE {0}_copy AS (SELECT * FROM {0}) TIMESTAMP({1}) PARTITION BY YEAR WAL".format(
         table.NAME, table.TIMESTAMP_COLUMN))
+    wait_for_count(db, f"{table.NAME}_copy", count(db, table.NAME))
 
 def test_a_fundamental_table_loses_the_symbol_only(fresh_db):
     table = _insert_earnings(fresh_db)
