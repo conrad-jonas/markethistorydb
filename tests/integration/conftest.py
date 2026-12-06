@@ -46,6 +46,9 @@ _CONTAINER_HTTP_PORT = 9000
 _WAL_APPLY_TIMEOUT_IN_SECS = 15
 # Seconds a test may run, its fixtures included; the first test also starts the container
 _TEST_TIMEOUT_IN_SECS = 120
+# Name prefixes of QuestDB's own tables, e.g. telemetry and sys.telemetry_wal, which the tests
+# leave alone; tables() hides them by default (telemetry.hide.tables)
+_PREFIXES_QUESTDB_TABLES = ("sys.", "telemetry")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]):
@@ -192,16 +195,33 @@ def questdb_config() -> Iterator[Config]:
         yield from _container_config(choice)
 
 
+def _stray_tables(table_names: list[str]) -> list[str]:
+    """
+    Picks the tables setup doesn't create from those an instance lists, leaving QuestDB's own.
+
+    :param table_names: Names of the tables the instance lists
+    :return: Names of the tables to drop, in the order listed, e.g. the copy an interrupted
+        deletion left behind
+    """
+    created_by_setup = {table.NAME for table in iter_tables()}
+    return [name for name in table_names
+            if name not in created_by_setup and not name.startswith(_PREFIXES_QUESTDB_TABLES)]
+
+
 @pytest.fixture
 def fresh_db(questdb_config) -> Database:
     """
-    Sets the test instance up from scratch, so that every test starts on empty tables.
+    Sets the test instance up from scratch, so that every test starts on exactly the tables setup
+    creates, all empty: drops the tables an earlier test left besides them, then runs setup.
 
     :param questdb_config: Config of the test instance
     :return: Database interfaces on the fresh instance
     """
+    db = Database(questdb_config)
+    for name in _stray_tables([name for name, in select(db, "SELECT table_name FROM tables()")]):
+        db.query.execute(sql.SQL("DROP TABLE {0}").format(sql.Identifier(name)), [])
     setup(questdb_config)
-    return Database(questdb_config)
+    return db
 
 
 def select(db: Database, statement: str, *params: Any) -> list[tuple]:
