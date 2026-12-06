@@ -329,9 +329,11 @@ merges it into the global files (`1_constitution.md` 6.4).
 1. **Bounds of the intraday endpoint:** answered on 2026-10-23: eodhd includes both bounds, so
    neighbouring windows share their boundary bar, which is stored once (PRICES-S06).
    `data-integrity-checks` checks it every night (PROVIDER-S23, PROVIDER-T27).
-2. **Warnings of the container fixture:** whether testcontainers or the Docker client raises
-   warnings (e.g. `DeprecationWarning`) while the container of CI-S11 starts. Each becomes an
-   exception of QUALITY-S07 or is avoided; checked in issue 1.
+2. **Warnings of the container fixture:** answered on 2026-12-06: no warning of testcontainers or
+   the Docker client fails a test while the container of CI-S11 starts or is removed, so
+   QUALITY-S07 needs no exception for it. The *integration* job of pull request #32 (run
+   47652575303) ran with warnings as errors (Python 3.12 on Linux, testcontainers 4.15.0, docker
+   7.2.0, QuestDB 10.0.1), and its 73 tests passed, none skipped.
 3. **QuestDB's own tables:** the local test service lists only the project's 13 tables in
    `tables()`. Whether the container lists tables of its own, and under which names, is checked
    in issue 2.
