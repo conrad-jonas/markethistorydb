@@ -9,12 +9,11 @@ from markethistorydb.fetch.eodhd import RequestFundamentalData
 from markethistorydb.fetch.utils import FundamentalType, TABLE_PER_FUNDAMENTAL_TYPE
 from markethistorydb.utils import TimeFrame
 from tests.fakes import FakeResponse, load_payload
-
-_SYMBOL = pd.Series({"symbol_code": "AAPL", "exchange_code": "NASDAQ", "exchange_url_code": "US"})
+from tests.support.builders import symbol
 
 
 def _get() -> tuple[pd.Series, dict[FundamentalType, pd.DataFrame]]:
-    return RequestFundamentalData("TOKEN", TimeFrame.DAILY, _SYMBOL).get()
+    return RequestFundamentalData("TOKEN", TimeFrame.DAILY, symbol()).get()
 
 
 def test_the_fundamentals_are_requested_filtered_to_the_sections_that_are_stored(routed_api):

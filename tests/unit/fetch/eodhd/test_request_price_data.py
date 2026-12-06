@@ -1,7 +1,6 @@
 """Tests for fetch/eodhd/request_price_data.py"""
 
 from datetime import datetime
-import pandas as pd
 import pytest
 
 from markethistorydb.db import tables
@@ -9,12 +8,11 @@ from markethistorydb.errors import CompatibilityError
 from markethistorydb.fetch.eodhd import RequestPriceData
 from markethistorydb.utils import TimeFrame
 from tests.fakes import FakeResponse, load_payload
-
-_SYMBOL = pd.Series({"symbol_code": "AAPL", "exchange_code": "NASDAQ", "exchange_url_code": "US"})
+from tests.support.builders import symbol
 
 
 def _requester(time_frame: TimeFrame) -> RequestPriceData:
-    return RequestPriceData("TOKEN", time_frame, _SYMBOL)
+    return RequestPriceData("TOKEN", time_frame, symbol())
 
 
 # --- daily ---------------------------------------------------------------------------------

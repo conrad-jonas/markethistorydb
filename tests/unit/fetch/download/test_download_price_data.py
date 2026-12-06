@@ -9,8 +9,8 @@ import markethistorydb.fetch.download.download_price_data as download_price_modu
 from markethistorydb.fetch.download import DownloadPriceData
 from markethistorydb.utils import SymbolStatus, TimeFrame
 from tests.fakes import FakeDb, load_payload
+from tests.support.builders import symbol
 
-_SYMBOL = pd.Series({"symbol_code": "AAPL", "exchange_code": "NASDAQ", "exchange_url_code": "US"})
 # "Now" in UTC for every test that depends on it
 _TODAY = datetime(2025, 9, 25, 15, 30)
 
@@ -54,26 +54,26 @@ def _downloader(db: FakeDb, time_frame: TimeFrame) -> DownloadPriceData:
 
 def test_a_new_symbol_s_daily_history_is_requested_in_full_and_stored(routed_api):
     db = _stored(None)
-    assert _downloader(db, TimeFrame.DAILY).run(_SYMBOL) is True
+    assert _downloader(db, TimeFrame.DAILY).run(symbol()) is True
     assert "from" not in routed_api.params("/eod/")[0]
     df, symbol_code, exchange_code, time_frame, symbol_status = db.insert.called("ohlcv")[0]
     assert (len(df), symbol_code, exchange_code, time_frame, symbol_status) == (
         3, "AAPL", "NASDAQ", TimeFrame.DAILY, SymbolStatus.ACTIVE)
 
 def test_a_stored_symbol_is_only_requested_from_the_day_after_its_newest_price(routed_api):
-    _downloader(_stored(datetime(2024, 3, 5)), TimeFrame.DAILY).run(_SYMBOL)
+    _downloader(_stored(datetime(2024, 3, 5)), TimeFrame.DAILY).run(symbol())
     assert routed_api.params("/eod/")[0]["from"] == "2024-03-06"
 
 def test_the_newest_price_is_looked_up_for_the_symbol_on_its_exchange(routed_api):
     db = _stored(None)
-    _downloader(db, TimeFrame.DAILY).run(_SYMBOL)
+    _downloader(db, TimeFrame.DAILY).run(symbol())
     assert db.read.called("newest_of_ohlcv") == [({"NASDAQ": ["AAPL"]}, TimeFrame.DAILY)]
 
 def test_no_prices_are_logged_and_nothing_is_stored(routed_api, caplog):
     routed_api.override("/eod/", [])
     db = _stored(None)
     with caplog.at_level("INFO", logger=download_price_module.__name__):
-        assert _downloader(db, TimeFrame.DAILY).run(_SYMBOL) is False
+        assert _downloader(db, TimeFrame.DAILY).run(symbol()) is False
     assert db.insert.calls == []
     assert caplog.records[-1].getMessage() == "No data exists for symbol AAPL (NASDAQ, DAILY, ACTIVE)"
 
@@ -83,7 +83,7 @@ def test_a_symbol_whose_prices_are_all_from_before_1970_is_not_stored(routed_api
         row["date"] = "1969-12-31"
     routed_api.override("/eod/", rows)
     db = _stored(None)
-    assert _downloader(db, TimeFrame.DAILY).run(_SYMBOL) is False
+    assert _downloader(db, TimeFrame.DAILY).run(symbol()) is False
     assert db.insert.calls == []
 
 
@@ -92,14 +92,14 @@ def test_a_symbol_whose_prices_are_all_from_before_1970_is_not_stored(routed_api
 def test_minute_prices_are_requested_from_one_minute_after_the_newest_one(routed_api, local_time_off_utc):
     # QuestDB hands the stored timestamps back as naive UTC; read as local time, they used to
     # shift the request by the machine's UTC offset, leaving a gap west of Greenwich
-    _downloader(_stored(datetime(2025, 9, 20, 15, 59)), TimeFrame.MINUTE).run(_SYMBOL)
+    _downloader(_stored(datetime(2025, 9, 20, 15, 59)), TimeFrame.MINUTE).run(symbol())
     params = routed_api.params("/intraday/")
     assert params[0]["from"] == "1758384000"  # 2025-09-20 16:00 UTC
     assert params[-1]["to"] == "1758758400"   # 2025-09-25 00:00 UTC
 
 def test_the_minute_chunks_are_merged_into_one_frame_with_a_fresh_index(routed_api):
     db = _stored(None)
-    assert _downloader(db, TimeFrame.MINUTE).run(_SYMBOL) is True
+    assert _downloader(db, TimeFrame.MINUTE).run(symbol()) is True
     df = db.insert.called("ohlcv")[0][0]
     num_of_requests = len(routed_api.urls("/intraday/"))
     assert len(df) == 3 * num_of_requests
@@ -108,7 +108,7 @@ def test_the_minute_chunks_are_merged_into_one_frame_with_a_fresh_index(routed_a
 def test_minute_prices_that_are_already_up_to_date_are_not_requested(routed_api):
     # This used to end in pd.concat([]) raising ValueError, which aborted the whole run
     db = _stored(datetime(2025, 9, 24, 23, 59))
-    assert _downloader(db, TimeFrame.MINUTE).run(_SYMBOL) is False
+    assert _downloader(db, TimeFrame.MINUTE).run(symbol()) is False
     assert routed_api.requests == [] and db.insert.calls == []
 
 

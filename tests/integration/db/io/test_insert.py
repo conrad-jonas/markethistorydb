@@ -11,6 +11,7 @@ from markethistorydb.db import tables
 from markethistorydb.errors import InsertError, SchemaMismatchError
 from markethistorydb.utils import SymbolStatus, TimeFrame
 from tests.integration.conftest import count, select, settle, wait_for_count
+from tests.support.builders import daily_bars
 
 
 def _column_types(db, table_name: str) -> dict[str, str]:
@@ -104,16 +105,10 @@ def test_a_value_the_table_cannot_store_fails_at_once_instead_of_being_retried(f
 
 # --- records that do not fit the table: most likely the provider changed its payload -------
 
-def _daily_prices(**overrides) -> pd.DataFrame:
-    columns = {"exchange_code": "NASDAQ", "symbol_code": "AAPL", "open": 1.0, "high": 2.0, "low": 0.5,
-               "close": 1.5, "adjusted_close": 1.5, "volume": 100, "timestamp": [datetime(2024, 1, 2)]}
-    columns.update(overrides)
-    return pd.DataFrame(columns)
-
 def test_a_value_of_the_wrong_type_is_a_schema_mismatch_at_once(fresh_db, slept):
     types_before = _column_types(fresh_db, "daily_ohlcv")
     with pytest.raises(SchemaMismatchError) as excinfo:
-        fresh_db.insert.ohlcv(_daily_prices(close="1.5"), "AAPL", "NASDAQ", TimeFrame.DAILY, SymbolStatus.ACTIVE)
+        fresh_db.insert.ohlcv(daily_bars(close="1.5"), "AAPL", "NASDAQ", TimeFrame.DAILY, SymbolStatus.ACTIVE)
     assert "column: close; cast error" in str(excinfo.value)
     assert slept == []
     assert _column_types(fresh_db, "daily_ohlcv") == types_before
@@ -125,7 +120,7 @@ def test_a_column_the_table_does_not_have_is_a_schema_mismatch_instead_of_a_new_
         pytest.skip("The test QuestDB creates new columns (line.auto.create.new.columns is not false)")
     types_before = _column_types(fresh_db, "daily_ohlcv")
     with pytest.raises(SchemaMismatchError) as excinfo:
-        fresh_db.insert.ohlcv(_daily_prices(dividend=0.25), "AAPL", "NASDAQ", TimeFrame.DAILY, SymbolStatus.ACTIVE)
+        fresh_db.insert.ohlcv(daily_bars(dividend=0.25), "AAPL", "NASDAQ", TimeFrame.DAILY, SymbolStatus.ACTIVE)
     assert "column: dividend does not exist" in str(excinfo.value)
     assert slept == []
     assert _column_types(fresh_db, "daily_ohlcv") == types_before

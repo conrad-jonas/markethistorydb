@@ -7,8 +7,7 @@ import pytest
 from markethistorydb.fetch.write import WritePriceData
 from markethistorydb.utils import SymbolStatus, TimeFrame
 from tests.integration.conftest import wait_for_count
-
-_SYMBOL = pd.Series({"symbol_code": "AAPL", "exchange_code": "NASDAQ"})
+from tests.support.builders import symbol
 
 
 # Timestamps as the provider sends them, and the newest of them as the DB stores it
@@ -18,9 +17,9 @@ _SYMBOL = pd.Series({"symbol_code": "AAPL", "exchange_code": "NASDAQ"})
 def test_the_newest_stored_timestamp_is_read_back_after_an_insert(fresh_db, time_frame, table_name, extra_columns,
                                                                   timestamps, newest):
     writer = WritePriceData(fresh_db, time_frame, SymbolStatus.ACTIVE)
-    assert writer.get_last_datetime_of_price_data(_SYMBOL) is None
+    assert writer.get_last_datetime_of_price_data(symbol()) is None
     df = pd.DataFrame({"exchange_code": "NASDAQ", "symbol_code": "AAPL", "open": 1.0, "high": 1.0,
                        "low": 1.0, "close": 1.0, "volume": 1, **extra_columns, "timestamp": timestamps})
-    writer.insert_price_data(df, _SYMBOL)
+    writer.insert_price_data(df, symbol())
     wait_for_count(fresh_db, table_name, 2)
-    assert writer.get_last_datetime_of_price_data(_SYMBOL) == newest
+    assert writer.get_last_datetime_of_price_data(symbol()) == newest
