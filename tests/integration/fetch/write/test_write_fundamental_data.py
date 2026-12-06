@@ -1,18 +1,15 @@
 """Integration tests for fetch/write/write_fundamental_data.py, fed with AAPL's real payload"""
 
-import pandas as pd
-
 from markethistorydb.fetch.eodhd import RequestFundamentalData
 from markethistorydb.fetch.utils import TABLE_PER_FUNDAMENTAL_TYPE
 from markethistorydb.fetch.write import WriteFundamentalData
 from markethistorydb.utils import TimeFrame
 from tests.integration.conftest import count, select, settle
-
-_SYMBOL = pd.Series({"symbol_code": "AAPL", "exchange_code": "NASDAQ", "exchange_url_code": "US"})
+from tests.support.builders import symbol
 
 
 def _write_fundamentals(db):
-    series_sector, dict_fundamental = RequestFundamentalData("TOKEN", TimeFrame.DAILY, _SYMBOL).get()
+    series_sector, dict_fundamental = RequestFundamentalData("TOKEN", TimeFrame.DAILY, symbol()).get()
     writer = WriteFundamentalData(db)
     writer.set_symbol_code("AAPL")
     writer.set_exchange_code("NASDAQ")

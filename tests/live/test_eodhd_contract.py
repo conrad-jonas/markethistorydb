@@ -11,7 +11,6 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import pandas as pd
 import pytest
 
 from markethistorydb.db import tables
@@ -21,11 +20,11 @@ from markethistorydb.fetch.eodhd import (RequestExchangeData, RequestFundamental
 from markethistorydb.fetch.utils import TABLE_PER_FUNDAMENTAL_TYPE
 from markethistorydb.utils import SymbolStatus, TimeFrame
 from tests.fakes import load_payload
+from tests.support.builders import symbol
 
 # Public token of eodhd.com; it serves eod, intraday and fundamentals for a few symbols, AAPL.US
 # among them, but neither the list of exchanges nor the list of an exchange's symbols
 _DEMO_API_TOKEN = "demo"
-_SYMBOL = pd.Series({"symbol_code": "AAPL", "exchange_code": "NASDAQ", "exchange_url_code": "US"})
 _EXCHANGE_URL_CODE = "US"
 # Periods requested, long enough to hold records whatever the day the tests run on
 _DAILY_PERIOD = timedelta(days=30)
@@ -119,20 +118,20 @@ def _fundamental_records(payload: dict[str, Any], section: str, period: str | No
 
 @pytest.fixture(scope="module")
 def live_daily_prices() -> list[dict[str, Any]]:
-    request = RequestPriceData(_DEMO_API_TOKEN, TimeFrame.DAILY, _SYMBOL)
+    request = RequestPriceData(_DEMO_API_TOKEN, TimeFrame.DAILY, symbol())
     return request._request_list(request._get_url_for_price_data(),
                                  request._get_url_params_for_price_data(datetime.now(UTC).replace(tzinfo=None) - _DAILY_PERIOD, None))
 
 @pytest.fixture(scope="module")
 def live_minute_prices() -> list[dict[str, Any]]:
-    request = RequestPriceData(_DEMO_API_TOKEN, TimeFrame.MINUTE, _SYMBOL)
+    request = RequestPriceData(_DEMO_API_TOKEN, TimeFrame.MINUTE, symbol())
     end_datetime = datetime.now(UTC).replace(tzinfo=None)
     return request._request_list(request._get_url_for_price_data(), request._get_url_params_for_price_data(
         end_datetime - _MINUTE_PERIOD, end_datetime))
 
 @pytest.fixture(scope="module")
 def live_fundamentals() -> dict[str, Any]:
-    request = RequestFundamentalData(_DEMO_API_TOKEN, TimeFrame.DAILY, _SYMBOL)
+    request = RequestFundamentalData(_DEMO_API_TOKEN, TimeFrame.DAILY, symbol())
     return request._request_object(request._get_url_for_fundamental_data(),
                                    request._get_url_params_for_fundamental_data())
 
@@ -198,18 +197,18 @@ def test_exchange_symbols_have_the_sample_s_shape(live_exchange_symbols):
 
 def test_live_daily_prices_yield_the_columns_of_their_table(routed_api, live_daily_prices):
     routed_api.override("/eod/", live_daily_prices)
-    df = RequestPriceData("TOKEN", TimeFrame.DAILY, _SYMBOL).get()
+    df = RequestPriceData("TOKEN", TimeFrame.DAILY, symbol()).get()
     assert set(df.columns) == set(tables.DailyOhlcv.ALL_COLUMNS)
 
 def test_live_minute_prices_yield_the_columns_of_their_table(routed_api, live_minute_prices):
     routed_api.override("/intraday/", live_minute_prices)
     end_datetime = datetime.now(UTC).replace(tzinfo=None)
-    df = RequestPriceData("TOKEN", TimeFrame.MINUTE, _SYMBOL).get(end_datetime - _MINUTE_PERIOD, end_datetime)
+    df = RequestPriceData("TOKEN", TimeFrame.MINUTE, symbol()).get(end_datetime - _MINUTE_PERIOD, end_datetime)
     assert set(df.columns) == set(tables.MinuteOhlcv.ALL_COLUMNS)
 
 def test_live_fundamentals_yield_the_columns_of_their_tables(routed_api, live_fundamentals):
     routed_api.override("/fundamentals/", live_fundamentals)
-    series_sector, dict_fundamental = RequestFundamentalData("TOKEN", TimeFrame.DAILY, _SYMBOL).get()
+    series_sector, dict_fundamental = RequestFundamentalData("TOKEN", TimeFrame.DAILY, symbol()).get()
     assert len(series_sector) == len(tables.Sector.ALL_COLUMNS[2:])
     assert set(dict_fundamental) == set(TABLE_PER_FUNDAMENTAL_TYPE)
     for fundamental_type, df in dict_fundamental.items():
