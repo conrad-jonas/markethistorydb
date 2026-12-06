@@ -164,8 +164,9 @@ that leaves them out, so `-m "not integration"` runs them too.
 
 > **API costs:** the live tests spend API calls of the account behind `EODHD_API_TOKEN`: one
 > call each to `exchanges-list` and `exchange-symbol-list` per run. These count against the
-> plan's daily limit, and on a pay-per-use plan they may cost money. Leave `EODHD_API_TOKEN`
-> unset for a live run to avoid them. The other live tests use the free public `demo` token. The
+> plan's daily limit, and on a pay-per-use plan they may cost money. To avoid them, leave
+> `EODHD_API_TOKEN` unset both in the environment and in `.env`, which the live tests read when
+> the environment doesn't set it. The other live tests use the free public `demo` token. The
 > nightly workflow on GitHub spends the same two calls each night, with the token stored there.
 
 The suite enforces its rules through `[tool.pytest.ini_options]` in `pyproject.toml` and the
@@ -180,7 +181,7 @@ The suite enforces its rules through `[tool.pytest.ini_options]` in `pyproject.t
   300 s, fixtures included. On Linux it fails and the run goes on; on Windows the run ends there. A
   test that needs longer declares its own limit (`@pytest.mark.timeout`), with the reason.
 - A unit test that creates a network socket, looks up a host name, or opens one of the
-  package's database connections fails.
+  package's database connections fails, also when one of its fixtures does.
 - The closing report lists every test that did not pass, with its reason.
 
 Coverage is off unless `--cov` is passed. Its settings (source, branch coverage, the 100 %
