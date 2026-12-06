@@ -2,25 +2,67 @@
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any, NoReturn
 import os
 import time
 
+import psycopg
 import pytest
 
+import markethistorydb.db.io.insert as insert_module
+
 _DIRPATH_UNIT_TESTS = Path(__file__).resolve().parent
+_MESSAGE_CONNECTION_BLOCKED = "A unit test tried to connect to a database."
 # A zone off UTC all year round, so that reading a UTC datetime as local time always shows
 _TIME_ZONE_OFF_UTC = "EST5EDT"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]):
     """
-    Marks every test in this directory with the unit marker, so that -m unit selects them.
+    Marks every test in this directory with the unit marker, so that -m unit selects them, and
+    with disable_socket, so that pytest-socket fails a unit test that creates a socket or looks
+    up a host name.
 
     :param items: Every collected test of the session
     """
     for item in items:
         if item.path.is_relative_to(_DIRPATH_UNIT_TESTS):
             item.add_marker(pytest.mark.unit)
+            item.add_marker(pytest.mark.disable_socket)
+
+
+class DatabaseConnectionBlockedError(RuntimeError):
+    """Raised when a unit test tries to connect to a database instead of faking it"""
+
+
+def _refuse_connection(*_args: Any, **_kwargs: Any) -> NoReturn:
+    """
+    Stands in for the calls that open a database connection.
+
+    :param _args: Positional arguments of the replaced call, ignored
+    :param _kwargs: Keyword arguments of the replaced call, ignored
+    :raises DatabaseConnectionBlockedError: When called, whatever the arguments
+    """
+    raise DatabaseConnectionBlockedError(_MESSAGE_CONNECTION_BLOCKED)
+
+
+class _RefusingSender:
+    """Stands in for the QuestDB Sender of Insert, refusing to open a connection"""
+
+    from_conf = staticmethod(_refuse_connection)
+
+
+@pytest.fixture(autouse=True)
+def no_database_connection(monkeypatch):
+    """
+    Makes a unit test that connects to a database fail. psycopg and the QuestDB client open their
+    connections in native code, which the blocked sockets don't reach. A test that fakes a
+    connection replaces these stand-ins with its own fakes.
+
+    :param monkeypatch: pytest fixture used to replace psycopg.connect and the Sender of Insert
+    """
+    monkeypatch.setattr(psycopg, "connect", _refuse_connection)
+    monkeypatch.setattr(insert_module, "Sender", _RefusingSender)
 
 
 @pytest.fixture

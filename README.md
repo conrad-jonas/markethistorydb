@@ -152,19 +152,36 @@ fault is clearly not with the symbols.
 ## Tests
 
 ```
-uv run pytest                    # all tests, without coverage; calls the real eodhd.com API
-uv run pytest -m "not live"      # all tests but the live ones: no API calls, no network needed
+uv run pytest                    # unit and integration tests, without coverage; no API calls
 uv run pytest -m unit --cov      # unit tests only; fails below 100 % line and branch coverage
 uv run pytest -m integration     # integration tests only
 uv run pytest -m live            # contract tests against the real eodhd.com API only
 ```
 
-> **API costs:** a plain `uv run pytest` includes the live tests, which spend API calls of the
-> account behind `EODHD_API_TOKEN`: one call each to `exchanges-list` and
-> `exchange-symbol-list` per run. These count against the plan's daily limit, and on a
-> pay-per-use plan they may cost money. Leave `EODHD_API_TOKEN` unset for the test run, or pass
-> `-m "not live"`, to avoid them. The other live tests use the free public `demo` token. The
+The live tests run only when `-m` selects them, e.g. `-m live` or `-m "unit or live"`; naming
+`tests/live` without it runs no test and ends with exit code 5. Any `-m` replaces the default
+that leaves them out, so `-m "not integration"` runs them too.
+
+> **API costs:** the live tests spend API calls of the account behind `EODHD_API_TOKEN`: one
+> call each to `exchanges-list` and `exchange-symbol-list` per run. These count against the
+> plan's daily limit, and on a pay-per-use plan they may cost money. Leave `EODHD_API_TOKEN`
+> unset for a live run to avoid them. The other live tests use the free public `demo` token. The
 > nightly workflow on GitHub spends the same two calls each night, with the token stored there.
+
+The suite enforces its rules through `[tool.pytest.ini_options]` in `pyproject.toml` and the
+`conftest.py` of each level:
+
+- An unknown marker or configuration key, or two parameter sets of one test with the same ID,
+  end the run before any test runs; an `xfail` test that passes fails.
+- A warning fails its test. The configuration names each exception, with the feature that
+  removes it; a test that raises a warning on purpose allows it itself
+  (`@pytest.mark.filterwarnings`).
+- A unit test is stopped after 30 s, an integration test after 120 s and a live test after
+  300 s, fixtures included. On Linux it fails and the run goes on; on Windows the run ends there. A
+  test that needs longer declares its own limit (`@pytest.mark.timeout`), with the reason.
+- A unit test that creates a network socket, looks up a host name, or opens one of the
+  package's database connections fails.
+- The closing report lists every test that did not pass, with its reason.
 
 Coverage is off unless `--cov` is passed. Its settings (source, branch coverage, the 100 %
 threshold, missing lines in the report) come from `[tool.coverage.*]` in `pyproject.toml`.
@@ -176,8 +193,8 @@ API is faked with the sample payloads in `tests/data/eodhd`, so no unit test cal
 same JSON types, and frames from the request layer that hold exactly the columns of their
 tables. The unit tests cannot notice when the provider changes its API, so the workflow
 `.github/workflows/nightly.yml` runs it every night on GitHub, with the account's token, and
-lists the tests passed, failed and not checked on the run's summary page. It runs by default
-and needs network access; `-m "not live"` leaves it out.
+lists the tests passed, failed and not checked on the run's summary page. It needs network
+access.
 eod, intraday and fundamentals are called with eodhd.com's public `demo` token. The list of
 exchanges (`exchanges-list`) and the list of an exchange's symbols (`exchange-symbol-list`) need
 `EODHD_API_TOKEN`, one call each per run (see **API costs** above). They are skipped if it is

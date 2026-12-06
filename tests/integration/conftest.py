@@ -44,18 +44,23 @@ _CONTAINER_PG_PORT = 8812
 _CONTAINER_HTTP_PORT = 9000
 # Seconds to wait for a WAL table to apply a write before failing
 _WAL_APPLY_TIMEOUT_IN_SECS = 15
+# Seconds a test may run, its fixtures included; the first test also starts the container
+_TEST_TIMEOUT_IN_SECS = 120
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]):
     """
-    Marks every test in this directory with the integration marker, so that -m "not integration"
-    leaves them out.
+    Marks every test in this directory with the integration marker, so that -m integration
+    selects them, and gives each the time limit of an integration test, unless the test, its class
+    or its module declares a limit of its own.
 
     :param items: Every collected test of the session
     """
     for item in items:
         if item.path.is_relative_to(_DIRPATH_INTEGRATION_TESTS):
             item.add_marker(pytest.mark.integration)
+            if item.get_closest_marker("timeout") is None:
+                item.add_marker(pytest.mark.timeout(_TEST_TIMEOUT_IN_SECS))
 
 
 def _environment() -> dict[str, str]:

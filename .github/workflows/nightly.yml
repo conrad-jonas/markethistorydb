@@ -38,7 +38,7 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - name: Live tests
-        run: uv run pytest -m live -rs --junitxml=live.xml
+        run: uv run pytest -m live --junitxml=live.xml
         env:
           EODHD_API_TOKEN: ${{ secrets.EODHD_API_TOKEN }}
       # Passed, failed and not checked, on the run's summary page; also after failed tests
