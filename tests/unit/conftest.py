@@ -8,6 +8,7 @@ import time
 
 import psycopg
 import pytest
+import pytest_socket
 
 import markethistorydb.db.io.insert as insert_module
 
@@ -19,16 +20,28 @@ _TIME_ZONE_OFF_UTC = "EST5EDT"
 
 def pytest_collection_modifyitems(items: list[pytest.Item]):
     """
-    Marks every test in this directory with the unit marker, so that -m unit selects them, and
-    with disable_socket, so that pytest-socket fails a unit test that creates a socket or looks
-    up a host name.
+    Marks every test in this directory with the unit marker, so that -m unit selects them.
 
     :param items: Every collected test of the session
     """
     for item in items:
         if item.path.is_relative_to(_DIRPATH_UNIT_TESTS):
             item.add_marker(pytest.mark.unit)
-            item.add_marker(pytest.mark.disable_socket)
+
+
+@pytest.fixture(autouse=True)
+def no_network() -> Iterator[None]:
+    """
+    Makes a unit test that creates a socket or looks up a host name fail, with the guard of
+    pytest-socket, in the test and in the setup and teardown of its other function-scoped
+    fixtures: no_database_connection requests it, so that it is set up before monkeypatch and
+    every other one, and torn down after them. The plugin of pytest-socket is switched off
+    (-p no:socket in pyproject.toml), since its teardown hook lifts the guard before the fixtures
+    are torn down.
+    """
+    pytest_socket.disable_socket()
+    yield
+    pytest_socket.enable_socket()
 
 
 class DatabaseConnectionBlockedError(RuntimeError):
@@ -53,12 +66,14 @@ class _RefusingSender:
 
 
 @pytest.fixture(autouse=True)
-def no_database_connection(monkeypatch):
+def no_database_connection(no_network, monkeypatch):
     """
     Makes a unit test that connects to a database fail. psycopg and the QuestDB client open their
     connections in native code, which the blocked sockets don't reach. A test that fakes a
     connection replaces these stand-ins with its own fakes.
 
+    :param no_network: Fixture blocking sockets, requested so that it is set up first, before
+        monkeypatch, whose undo would otherwise run after the guard is lifted
     :param monkeypatch: pytest fixture used to replace psycopg.connect and the Sender of Insert
     """
     monkeypatch.setattr(psycopg, "connect", _refuse_connection)

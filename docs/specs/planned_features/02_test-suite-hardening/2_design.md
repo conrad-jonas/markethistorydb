@@ -4,7 +4,7 @@
 
 | Part | Files |
 | ---- | ----- |
-| pytest configuration | `pyproject.toml` (`[tool.pytest.ini_options]`, dev dependencies); `tests/unit/conftest.py`, `tests/integration/conftest.py`, `tests/live/conftest.py` (collection hooks; in the unit conftest also a fixture that blocks database connections) |
+| pytest configuration | `pyproject.toml` (`[tool.pytest.ini_options]`, dev dependencies); `tests/unit/conftest.py`, `tests/integration/conftest.py`, `tests/live/conftest.py` (collection hooks; in the unit conftest also the fixtures that block sockets and database connections) |
 | test support | `tests/support/builders.py` (new); `tests/fakes.py` (`FakeSeriesApi`, `FakeDb.calls`, `RecordingQuery(fail_at=…)`) |
 | integration database | `fresh_db` in `tests/integration/conftest.py` |
 | new and filled tests | the modules named in `3_test.md` |
@@ -30,7 +30,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not live' -ra"
+addopts = "-m 'not live' -ra -p no:socket"
 strict = true
 timeout = 30
 filterwarnings = [
@@ -52,6 +52,8 @@ markers = [
 - **`-ra`** adds every test that did not pass to the closing report, with its reason. A later
   `-r` replaces it, since pytest keeps the last one, so the `-rs` of the nightly *live* job goes
   (section 9).
+- **`-p no:socket`** switches off the plugin of pytest-socket; the unit conftest applies its
+  guard itself (2.5).
 - Checked on 2026-10-22: the suite collects under `strict` except for
   `unit/db/io/test_read.py::test_a_duplicated_unique_key_is_a_query_error_naming_the_record`,
   whose two parameter sets get the same ID; they get explicit IDs. No test uses `xfail`.
@@ -105,14 +107,21 @@ markers = [
 
 ### 2.5 No network in unit tests
 
-- pytest-socket. The collection hook of `tests/unit/conftest.py` adds
-  `pytest.mark.disable_socket` to each unit test, next to `pytest.mark.unit`. pytest-socket
-  guards `socket.socket`, `socket.getaddrinfo` and `socket.gethostbyname`. Creating a socket
-  or looking up a host name then fails at the line that tried, with an error naming the call,
+- pytest-socket's guard. The autouse fixture `no_network` of `tests/unit/conftest.py` calls
+  pytest-socket's `disable_socket()` before the test's other function-scoped fixtures are set up
+  and `enable_socket()` after they are torn down. Autouse fixtures of a conftest are set up in
+  the order of their names, so `no_database_connection` requests `no_network` to put it first,
+  before `monkeypatch`. The guard covers `socket.socket`, `socket.getaddrinfo` and
+  `socket.gethostbyname`. Creating a socket or looking up a host name, in the test or in the
+  setup or teardown of a fixture, then fails at the line that tried, with an error naming the call,
   e.g. "A test tried to use socket.socket." or "A test tried to use socket.getaddrinfo." (the
   latter for a request through `requests`). pytest-socket issues that message as a `UserWarning`
   before it raises `SocketBlockedError`, so under QUALITY-S07 the warning is the error that ends
   the test (checked on 2026-12-05).
+- **Why not the plugin's marker:** the plugin of pytest-socket blocks sockets for a test with
+  the marker `disable_socket`, but its teardown hook lifts the guard before pytest tears the
+  fixtures down, so a fixture that created a socket in its teardown passed (found in review on
+  2026-12-06). The plugin is therefore switched off (`-p no:socket`), and only its guard is used.
 - **Database connections:** psycopg (through libpq) and the QuestDB client open their
   connections in native code, which pytest-socket doesn't reach (checked on 2026-12-05: a
   `psycopg.connect` in a unit test really connected). So a unit test that forgot to fake the
@@ -125,8 +134,10 @@ markers = [
   second import of `Sender`, is added to it.
 - Checked on 2026-12-05: the 552 unit tests pass with sockets and database connections blocked;
   a test that creates a socket, looks up a host name or connects through `Query`, `setup` or
-  `Insert` fails.
-- **Not covered:** processes a test starts. The tests of CLIENT-T03 and QUALITY-T03 start Python
+  `Insert` fails. Checked on 2026-12-06 with the fixture `no_network`: the 552 unit tests pass,
+  and a fixture that creates a socket in its teardown fails the test.
+- **Not covered:** fixtures shared beyond one test (module or session scope), which are set up
+  before the guard and torn down after it; the unit tests have none. Processes a test starts. The tests of CLIENT-T03 and QUALITY-T03 start Python
   processes; the latter's child connects to a port on 127.0.0.1 that nothing listens on (4.5).
 
 ## 3 Test support
@@ -286,7 +297,7 @@ What this feature leaves undone, and where it goes:
 | Item | Where | Why |
 | ---- | ----- | --- |
 | Faster resets of the integration tables | nowhere: dropped on 2026-10-22 | `1_specs.md`, Scope |
-| Tests of the rules of the suite themselves (QUALITY-S05 to S09), e.g. with `pytester` | nowhere: dropped on 2026-10-23 | Each rule is one setting of pytest or of a maintained plugin, except the fixture that blocks database connections (2.5). Issue 1 checks each rule once by hand: a test with an unknown marker, one raising a warning, one sleeping past its limit, a unit test creating a socket, one connecting to a database. After that, a change to a setting shows in the `pyproject.toml` diff of its pull request, and a change to the fixture in the diff of `tests/unit/conftest.py`. The configuration implements QUALITY-T01, T02 and T04 in the same way. |
+| Tests of the rules of the suite themselves (QUALITY-S05 to S09), e.g. with `pytester` | nowhere: dropped on 2026-10-23 | Each rule is one setting of pytest or of a maintained plugin, except the two fixtures of the unit conftest that block sockets and database connections (2.5). Issue 1 checks each rule once by hand: a test with an unknown marker, one raising a warning, one sleeping past its limit, a unit test creating a socket, a fixture creating one in its teardown, one connecting to a database. After that, a change to a setting shows in the `pyproject.toml` diff of its pull request, and a change to those fixtures in the diff of `tests/unit/conftest.py`. The configuration implements QUALITY-T01, T02 and T04 in the same way. |
 | Splitting `assert a and b` (44 such asserts) | nowhere: dropped | pytest's assertion rewriting reports the failing operand with its values (checked on 2026-10-22), so such a failure is not ambiguous |
 | Moving `load_payload` from `tests/fakes.py` to `tests/support/` | `testable-core` (M2) | that feature reorganises the doubles of `tests/fakes.py`; moving it now would move it twice |
 
@@ -296,7 +307,7 @@ What this feature leaves undone, and where it goes:
 | -------- | ------ | ------ |
 | Live tests | opt-in through `-m 'not live'` in `addopts` | opt-in is what QA-6 asks for; a later `-m` replaces it, so CI's explicit selections keep working; a flag such as `--live` would need a hook of its own |
 | Strictness | pytest's `strict = true` | one setting for the four rules; rules that later pytest versions add come with it, and pytest is only raised deliberately through the lock file |
-| No network in unit tests | pytest-socket, applied by the unit conftest, and stand-ins for the two database drivers' connections | pytest-socket blocks the creation of sockets and name lookups in Python; the unit tests pass with it. The drivers connect from native code, which it doesn't reach, so the stand-ins keep a unit test off the database (decided on 2026-12-05) |
+| No network in unit tests | pytest-socket's guard, applied by an autouse fixture of the unit conftest with the plugin switched off, and stand-ins for the two database drivers' connections | pytest-socket blocks the creation of sockets and name lookups in Python; the unit tests pass with it. Its plugin lifts the guard before the fixtures' teardown, so the fixture applies it (2.5, 2026-12-06). The drivers connect from native code, which it doesn't reach, so the stand-ins keep a unit test off the database (decided on 2026-12-05) |
 | Time limits | pytest-timeout: 30 s, 120 s, 300 s per level | section 2.4 |
 | Warnings | errors; each exception named, with the feature that removes it | a new warning shows in the change that causes it |
 | Faster resets | dropped | decided on 2026-10-22: gain mostly local, against apply-waits and a second reset path |
@@ -304,7 +315,7 @@ What this feature leaves undone, and where it goes:
 | Daily bar without volume | fixed in `code-hygiene` | decided on 2026-10-22: this feature changes no file under `src/` |
 | Trace script and `spec` markers | a feature of its own, `traceability` | decided on 2026-10-22: it changes how "Implemented by" is maintained |
 | Local smoke test of the console script | none; CI-T05 covers the installed command | past the argument parsing it would reach the application's database through `.env` (`1_specs.md`, Scope) |
-| Checking the rules of the suite | once by hand, in issue 1; no test | decided on 2026-10-23: the configuration implements them, as it does QUALITY-T01, T02 and T04; a change shows in the diff of `pyproject.toml`, or of `tests/unit/conftest.py` for the fixture that blocks database connections (section 5) |
+| Checking the rules of the suite | once by hand, in issue 1; no test | decided on 2026-10-23: the configuration implements them, as it does QUALITY-T01, T02 and T04; a change shows in the diff of `pyproject.toml`, or of `tests/unit/conftest.py` for the fixtures that block sockets and database connections (section 5) |
 
 ## 7 Implementation
 
