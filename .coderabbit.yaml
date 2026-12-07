@@ -13,8 +13,9 @@ reviews:
     auto_pause_after_reviewed_commits: 0
 
   auto_approvals:
-    # Approve a pull request once its latest commit is reviewed and the review's conversations
-    # are resolved; request changes while findings are open.
+    # Approve a pull request once its latest commit is reviewed, the review's conversations are
+    # resolved and no blocking pre-merge check of CodeRabbit fails; request changes for blocking
+    # findings. Settings in the web app, e.g. risk limits, apply too.
     enabled: true
     # The author's comment "@coderabbitai approve" or "@coderabbitai resolve" would approve
     # without a finished review.

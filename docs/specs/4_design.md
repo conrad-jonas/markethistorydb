@@ -1084,8 +1084,11 @@ in the glossary of `1_constitution.md`.
     included.
 - **Third-party review:** CodeRabbit reviews the pull requests, except those opened by a bot,
   e.g. Dependabot's, which are reviewed by hand. `.coderabbit.yaml` says:
-  - it approves a pull request once the latest commit is reviewed and the review's conversations
-    are resolved, and requests changes while findings are open. GitHub keeps an approval when
+  - it approves a pull request once the latest commit is reviewed, the review's conversations are
+    resolved and no blocking pre-merge check of CodeRabbit fails, and requests changes for
+    blocking findings. By default, every actionable finding blocks and the pre-merge checks only
+    warn. Settings in the web app can change this, e.g. a minimum severity for blocking findings,
+    or a maximum risk above which CodeRabbit doesn't approve. GitHub keeps an approval when
     further commits are pushed, so it stands only for the commit it was given on;
   - authors can't have their own pull request approved by a command (`@coderabbitai approve`,
     `@coderabbitai resolve`), which would work without a finished review;
