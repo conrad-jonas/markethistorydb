@@ -430,7 +430,7 @@ look up stored records (REFDATA, PRICES).
 | CONFIG-S02 | `Config.from_env()` reads `EODHD_API_TOKEN` and `QUESTDB_PASSWORD`, which are required, and `QUESTDB_HOST`, `QUESTDB_PG_PORT`, `QUESTDB_HTTP_PORT`, `QUESTDB_USER` and `QUESTDB_DB_NAME`, which fall back to their defaults when unset. A required variable that is unset or empty raises `ConfigError` naming it and pointing to `.env.example`; a port that isn't an integer raises `ConfigError` naming the variable and its value. The library reads the process environment only; loading a `.env` file is left to the command line (chapter CLI). | LIB-3, CLD-3 |
 | CONFIG-S03 | The printed form of a `Config` (`repr`) contains neither the API token nor the password. | QA-9 |
 | CONFIG-S04 | **SQL connection string:** user, password, host, port, database name and a connect timeout of 10 s, each value quoted, so that a password containing spaces, quotes or backslashes stays one value and can't add settings of its own. | QA-10, CLD-8 |
-| CONFIG-S05 | **Ingestion configuration string:** `http::addr=<host>:<port>;username=<user>;password=<password>;`, with every `;` inside a value doubled, so that no value can end early; the QuestDB client accepts the result. | QA-10 |
+| CONFIG-S05 | **Ingestion configuration string:** `http::addr=<host>:<port>;username=<user>;password=<password>;protocol_version=2;`, with every `;` inside a value doubled, so that no value can end early; the QuestDB client accepts the result. Version 2 of QuestDB's line protocol needs QuestDB 9.0 or later. | QA-10 |
 
 ### 9.2 Known gaps
 

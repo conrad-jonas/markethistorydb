@@ -224,6 +224,20 @@ def fresh_db(questdb_config) -> Database:
     return db
 
 
+@pytest.fixture
+def port_nothing_listens_on() -> Iterator[int]:
+    """
+    Reserves a port on 127.0.0.1 that nothing listens on, for a write that is to fail at the
+    connection: the port stays bound to a socket that doesn't listen until the test ends, so a
+    connection to it is refused and no other process can take it meanwhile.
+
+    :return: Port number
+    """
+    with socket.socket() as reserved:
+        reserved.bind(("127.0.0.1", 0))
+        yield reserved.getsockname()[1]
+
+
 def select(db: Database, statement: str, *params: Any) -> list[tuple]:
     """
     Runs a raw statement on the test instance.

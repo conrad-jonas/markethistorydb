@@ -92,7 +92,7 @@ program ─► library ───────────────────
 
 | Dependency | What MarketHistoryDB needs from it | Checked by the code? |
 | ---------- | ---------------------------------- | -------------------- |
-| **QuestDB server** | Both interfaces reachable: PostgreSQL wire (default port 8812) and HTTP (default port 9000), with one user allowed to create, drop and write tables. **Server setting `line.auto.create.new.columns=false`** in its `server.conf` (or the environment variable `QDB_LINE_AUTO_CREATE_NEW_COLUMNS=false` for a container). With QuestDB's default (`true`), a field the provider starts to send silently becomes a new column instead of failing with `SchemaMismatchError` (STORAGE-S13, COR-6). The integration tests run against 10.0.1 (CI-S11); the code checks no version. | **No.** Neither setup nor a fetch reads the setting; the README asks for it. Only the integration test of STORAGE-S13 checks it; the container of the integration tests sets it, and with another instance the test skips when it is not set. |
+| **QuestDB server** | Both interfaces reachable: PostgreSQL wire (default port 8812) and HTTP (default port 9000), with one user allowed to create, drop and write tables. **Server setting `line.auto.create.new.columns=false`** in its `server.conf` (or the environment variable `QDB_LINE_AUTO_CREATE_NEW_COLUMNS=false` for a container). With QuestDB's default (`true`), a field the provider starts to send silently becomes a new column instead of failing with `SchemaMismatchError` (STORAGE-S13, COR-6). **QuestDB 9.0 or later**: prices and fundamentals are written with line protocol version 2 (11.3). The integration tests run against 10.0.1 (CI-S11); the code checks no version. | **No.** Neither setup nor a fetch reads the setting; the README asks for it. Only the integration test of STORAGE-S13 checks it; the container of the integration tests sets it, and with another instance the test skips when it is not set. |
 | **eodhd.com account** | An API token (`EODHD_API_TOKEN`) whose plan covers the endpoints used: exchanges list, symbol list, end-of-day, intraday, fundamentals. A plan without one of them makes its requests fail with `AccessRightsError` (403), an exhausted daily quota with `DataLimitError` (402) (chapter PROVIDER). | When the requests are made. |
 | **Python and packages** | Python 3.12 or later; `pandas`, `psycopg[binary]`, `python-dotenv`, `questdb`, `requests` (`pyproject.toml`). | By the installer. |
 | **Docker** | Only for the integration tests without `QUESTDB_TEST_*`: a Docker daemon that runs Linux containers (on Windows, Docker Desktop with Linux containers), from which the tests start `questdb/questdb:10.0.1` (CI-S11). Using the package doesn't need it. | By the tests: without Docker and without the override, the integration tests are skipped (QUALITY-S03). |
@@ -238,6 +238,12 @@ starts with `DROP TABLE IF EXISTS` for its tables. Errors are wrapped in `DbErro
    `call_with_backoff` (at most 3 attempts, 10 s base delay, factor 2), then given up as
    `InsertError`.
 3. Every other `QuestDBError` becomes `InsertError` at once; other exceptions pass through.
+
+A server that can't be reached, an unknown host included, fails when the records are sent,
+with `SocketError`, because `http_conf` names the line protocol version (11.3). Without it,
+the client would ask the server for its version when the sender opens, and report a server
+it can't reach, or one that answers with an error status, as `ProtocolVersionError`, which
+is not retried.
 
 Reference records go through `Query`, whose `QueryError` `Insert` wraps in `InsertError`
 without retrying.
@@ -875,7 +881,7 @@ calls (chapter LOGGING).
 
 | Module | Content |
 | ------ | ------- |
-| `config.py` | `Config` (frozen dataclass), `from_env`, `psycopg_conninfo`, `http_conf`; `_CONNECT_TIMEOUT_IN_SECS` (10) |
+| `config.py` | `Config` (frozen dataclass), `from_env`, `psycopg_conninfo`, `http_conf`; `_CONNECT_TIMEOUT_IN_SECS` (10), `_LINE_PROTOCOL_VERSION` (2) |
 | `utils/env.py` | `require_env(name)`: a required variable, or `ConfigError` |
 | `.env.example` | the variables, with defaults and the test-database variables |
 
@@ -893,7 +899,12 @@ calls (chapter LOGGING).
   `connect_timeout=10`, so an unreachable host fails after 10 s instead of psycopg's much longer
   default.
 - **`http_conf`** is built by hand for `questdb.ingress.Sender.from_conf`: `_escape_conf_value`
-  doubles every `;`, which is how that parser reads a literal semicolon.
+  doubles every `;`, which is how that parser reads a literal semicolon. It names line protocol
+  version 2 (`_LINE_PROTOCOL_VERSION`), so that the client doesn't ask the server for the
+  version each time a sender opens (3.5). Version 2 sends numbers in binary and is supported
+  from QuestDB 9.0 on. Asked, QuestDB 10.0.1 answers version 3, which adds only DECIMAL
+  values; no table has a DECIMAL column, so version 2 stores the same and keeps the minimum
+  server version lower. A DECIMAL column would need version 3.
 - Both are computed on every access; nothing is cached.
 
 ### 11.4 Secrets

@@ -7,7 +7,8 @@ from datetime import datetime
 import pandas as pd
 import pytest
 
-from markethistorydb.db import tables
+from markethistorydb.config import Config
+from markethistorydb.db import Database, tables
 from markethistorydb.errors import InsertError, SchemaMismatchError
 from markethistorydb.utils import SymbolStatus, TimeFrame
 from tests.integration.conftest import count, select, settle, wait_for_count
@@ -92,6 +93,22 @@ def test_a_long_minute_history_is_written_in_one_batch(fresh_db):
     wait_for_count(fresh_db, "minute_ohlcv", num_of_minutes)
     assert select(fresh_db, "SELECT min(timestamp), max(timestamp) FROM minute_ohlcv")[0] == (
         datetime(2024, 1, 1), df["timestamp"].iloc[-1].to_pydatetime())
+
+
+# --- writes that fail ----------------------------------------------------------------------
+
+@pytest.mark.usefixtures("questdb_config")
+def test_a_write_to_a_port_nothing_listens_on_is_retried_then_given_up(slept, port_nothing_listens_on):
+    # A QuestDB that is restarting: the write fails at the connection, which a later attempt can
+    # get past. The real client reports it with the error code the retry depends on. Both ports
+    # are the reserved one, so that neither interface can reach a database.
+    config = Config(eodhd_api_token="integration-test-token", questdb_password="quest",
+                    questdb_host="127.0.0.1", questdb_pg_port=port_nothing_listens_on,
+                    questdb_http_port=port_nothing_listens_on)
+    with pytest.raises(InsertError) as excinfo:
+        Database(config).insert.ohlcv(daily_bars(), "AAPL", "NASDAQ", TimeFrame.DAILY, SymbolStatus.ACTIVE)
+    assert slept == [10, 20]
+    assert "Insert.table" in str(excinfo.value)
 
 def test_a_value_the_table_cannot_store_fails_at_once_instead_of_being_retried(fresh_db, slept):
     # QuestDB timestamps start in 1970; the request layer drops earlier days for this reason
