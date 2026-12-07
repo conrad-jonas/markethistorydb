@@ -1,11 +1,20 @@
-"""Integration tests for fetch/write/write_fundamental_data.py, fed with AAPL's real payload"""
+"""
+Integration tests for fetch/write/write_fundamental_data.py, fed with AAPL's real payload or
+the records of the builders
+"""
 
+from dataclasses import replace
+
+import pytest
+
+from markethistorydb.db import Database, tables
+from markethistorydb.errors import InsertError
 from markethistorydb.fetch.eodhd import RequestFundamentalData
-from markethistorydb.fetch.utils import TABLE_PER_FUNDAMENTAL_TYPE
+from markethistorydb.fetch.utils import TABLE_PER_FUNDAMENTAL_TYPE, FundamentalType
 from markethistorydb.fetch.write import WriteFundamentalData
 from markethistorydb.utils import TimeFrame
-from tests.integration.conftest import count, select, settle
-from tests.support.builders import symbol
+from tests.integration.conftest import count, select, settle, wait_for_count
+from tests.support.builders import balance_sheet, symbol
 
 
 def _write_fundamentals(db):
@@ -37,3 +46,24 @@ def test_writing_the_fundamentals_again_replaces_them_rather_than_adding_to_them
     _write_fundamentals(fresh_db)
     assert count(fresh_db, "sector") == 1
     assert all(count(fresh_db, table.NAME) == 2 for table in TABLE_PER_FUNDAMENTAL_TYPE.values())
+
+@pytest.mark.usefixtures("slept")
+def test_a_write_failing_after_the_deletion_leaves_the_symbol_without_records(
+        fresh_db, questdb_config, port_nothing_listens_on):
+    table = tables.BalanceSheetQuarterly
+    records = {FundamentalType.BALANCE_SHEET_QUARTERLY: balance_sheet()}
+    writer = WriteFundamentalData(fresh_db)
+    writer.set_symbol_code("AAPL")
+    writer.set_exchange_code("NASDAQ")
+    writer.replace_fundamental_data(records)
+    wait_for_count(fresh_db, table.NAME, 2)
+    # The deletion goes through SQL, which still reaches the test database; the write goes
+    # through the ingestion interface, whose port nothing listens on (reserved on the loopback,
+    # where the container and the local test service run)
+    failing_writer = WriteFundamentalData(Database(replace(questdb_config, questdb_http_port=port_nothing_listens_on)))
+    failing_writer.set_symbol_code("AAPL")
+    failing_writer.set_exchange_code("NASDAQ")
+    with pytest.raises(InsertError):
+        failing_writer.replace_fundamental_data(records)
+    settle(fresh_db, table.NAME)
+    assert count(fresh_db, table.NAME, "symbol_code = %s", "AAPL") == 0
