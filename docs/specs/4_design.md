@@ -1083,13 +1083,18 @@ in the glossary of `1_constitution.md`.
   - no force pushes and no deletion of `main`; nobody may bypass the ruleset, the owner
     included.
 - **Third-party review:** CodeRabbit reviews the pull requests, except those opened by a bot,
-  e.g. Dependabot's, which are reviewed by hand. `.coderabbit.yaml` says:
-  - it approves a pull request once the latest commit is reviewed, the review's conversations are
-    resolved and no blocking pre-merge check of CodeRabbit fails, and requests changes for
-    blocking findings. By default, every actionable finding blocks and the pre-merge checks only
-    warn. Settings in the web app can change this, e.g. a minimum severity for blocking findings,
-    or a maximum risk above which CodeRabbit doesn't approve. GitHub keeps an approval when
-    further commits are pushed, so it stands only for the commit it was given on;
+  e.g. Dependabot's, which are reviewed by hand. With the settings in `.coderabbit.yaml`, the
+  following applies:
+  - CodeRabbit approves a pull request once the latest commit is reviewed, the review's
+    conversations are resolved and none of its blocking pre-merge checks fails, and requests
+    changes for blocking findings. By default, every actionable finding blocks and the
+    pre-merge checks only warn. Settings in the web app can change this, e.g. a minimum severity
+    for blocking findings, or a maximum risk above which CodeRabbit doesn't approve;
+  - requested changes block the merge, although the ruleset requires no approval, until CodeRabbit
+    approves or its review is dismissed by hand. Neither pushing fixes nor resolving the
+    conversations lifts the block by itself;
+  - GitHub keeps an approval when further commits are pushed, although it covers only the commit
+    it was given on;
   - authors can't have their own pull request approved by a command (`@coderabbitai approve`,
     `@coderabbitai resolve`), which would work without a finished review;
   - automatic reviews don't pause after a number of commits. In a public repository with fewer
