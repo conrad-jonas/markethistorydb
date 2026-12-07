@@ -222,3 +222,34 @@ only runs against a throwaway instance:
   Docker Desktop needs Linux containers.
 
 With neither, the integration tests are skipped.
+
+## Development & agentic AI usage
+
+MarketHistoryDB is developed with an AI coding agent, under human direction and approval:
+
+- **Tools used:** [Claude Code](https://claude.com/claude-code) as the coding agent,
+  [CodeRabbit](https://www.coderabbit.ai) as a reviewer of pull requests.
+- **Agent responsibilities:** Claude Code writes most of the code, tests, documents (including the
+  text of the specification), commits, issues, pull requests and answers to review comments, under
+  the GitHub account `conrad-jonas`. When it runs in GitHub Actions (see below), its commits and
+  comments appear as `claude[bot]` instead.
+- **Automated review:** from 2026-11-14 on, CodeRabbit reviews each of the agent's pull requests
+  before it is merged.
+- **Human oversight:** Jonas Conrad defines the requirements and the
+  [specification](https://github.com/conrad-jonas/markethistorydb/tree/main/docs/specs), makes the
+  decisions, and approves every pull request before it is merged. When the agent runs locally, Jonas
+  Conrad reviews every change and every post before the agent pushes or posts it to GitHub. When it
+  runs in GitHub Actions, Jonas Conrad reviews the result on GitHub; review notes are issued as
+  comments on the change in the pull request or on the post in question.
+- **Accountability:** Jonas Conrad is solely responsible for the security, quality and maintenance
+  of this software.
+
+The workflow `.github/workflows/claude.yml` can also start Claude Code in GitHub Actions when Jonas
+Conrad mentions it in an issue or a comment. Such a run can comment and push to a branch; its
+commits reach `main` only through a pull request, reviewed before the merge.
+
+The agent has been used since September 2026, from commit
+[`5d1a7e1`](https://github.com/conrad-jonas/markethistorydb/commit/5d1a7e1) on. To group the
+commits into topic branches, the history up to the tag `v0.1.0` was rebuilt with the agent in
+October 2026, before it was published. Commits made locally are not marked as written with the
+agent; the descriptions of its pull requests are.
