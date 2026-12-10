@@ -355,6 +355,7 @@ order. A feature may correct the files of a Ready feature, in a commit of its ow
 | **Canonical model** | The project's own data types and names (`Instrument`, `Bar`, `StatementFact`, …), independent of any provider's field names or codes. |
 | **Capability** | A coherent area of behaviour, e.g. price ingestion. It is a chapter of `3_specs.md`, `4_design.md` and `5_test.md`, and it gives specification and test IDs their prefix. |
 | **Check, required check** | The result of a job, shown as a green tick or a red cross on a pull request. A *required* check must be green before the pull request can be merged. |
+| **CodeRabbit** | A service, installed as a GitHub app, that reviews pull requests: it comments on their lines and can approve them. |
 | **Composition root (`bootstrap`)** | The one place that creates the concrete objects (DB session, provider adapter, repositories) and hands them to the code that needs them. |
 | **Constitution** | This document (`1_constitution.md`): the project's principles and rules, which every change follows. |
 | **Corporate action** | An event that changes a share's price history: a split (e.g. 10:1) or a dividend. |
