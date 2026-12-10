@@ -80,6 +80,31 @@ def test_prices_sent_twice_are_stored_once(fresh_db):
         settle(fresh_db, "daily_ohlcv")
     assert count(fresh_db, "daily_ohlcv") == 2
 
+@pytest.mark.parametrize("table, value_column", [
+    (tables.EarningsQuarterly, tables.EarningsQuarterly.Columns.EPS_ACTUAL),
+    (tables.EarningsAnnually, tables.EarningsAnnually.Columns.EPS_ACTUAL),
+    (tables.BalanceSheetQuarterly, tables.BalanceSheetQuarterly.Columns.TOTAL_ASSETS),
+], ids=["report date", "period end", "filing date"])
+def test_a_fundamental_record_with_a_stored_key_replaces_it(fresh_db, table, value_column):
+    def records(*rows: tuple[str, str, int, float]) -> pd.DataFrame:
+        symbol_codes, exchange_codes, days, values = zip(*rows, strict=True)
+        return pd.DataFrame({"symbol_code": symbol_codes, "exchange_code": exchange_codes,
+                             table.TIMESTAMP_COLUMN: [pd.Timestamp(2024, 1, day) for day in days],
+                             value_column: values})
+
+    # Next to AAPL's records: another symbol and another exchange on the same key date
+    fresh_db.insert.table(records(("AAPL", "NASDAQ", 2, 1.0), ("AAPL", "NASDAQ", 3, 2.0),
+                                  ("MSFT", "NASDAQ", 2, 4.0), ("AAPL", "LSE", 2, 5.0)),
+                          table.NAME, table.TIMESTAMP_COLUMN)
+    settle(fresh_db, table.NAME)
+    # The symbol, the exchange and the key date of the first record, with another value
+    fresh_db.insert.table(records(("AAPL", "NASDAQ", 2, 3.0)), table.NAME, table.TIMESTAMP_COLUMN)
+    settle(fresh_db, table.NAME)
+    assert sorted(select(fresh_db, f'SELECT symbol_code, exchange_code, "{table.TIMESTAMP_COLUMN}", '
+                                   f'"{value_column}" FROM {table.NAME}')) == [
+        ("AAPL", "LSE", pd.Timestamp(2024, 1, 2), 5.0), ("AAPL", "NASDAQ", pd.Timestamp(2024, 1, 2), 3.0),
+        ("AAPL", "NASDAQ", pd.Timestamp(2024, 1, 3), 2.0), ("MSFT", "NASDAQ", pd.Timestamp(2024, 1, 2), 4.0)]
+
 
 # --- scalability ---------------------------------------------------------------------------
 
