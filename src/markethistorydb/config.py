@@ -13,6 +13,10 @@ from markethistorydb.utils  import require_env
 # Seconds to wait for the DB connection to be established; without it an unreachable host is
 # only noticed after psycopg's own, much longer, timeout
 _CONNECT_TIMEOUT_IN_SECS = 10
+# Version of QuestDB's line protocol the ingestion speaks; QuestDB 9.0 and later support it.
+# Without it, the client asks the server for the version each time a sender opens, and reports a
+# server it cannot reach as ProtocolVersionError, which no retry covers, instead of SocketError.
+_LINE_PROTOCOL_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -55,14 +59,14 @@ class Config:
     @property
     def http_conf(self) -> str:
         """
-        Builds the config string for http.
+        Builds the config string for http, naming the line protocol version.
 
         :return: QuestDB ingress connection string
         """
-        return "http::addr={0}:{1};username={2};password={3};".format(
+        return "http::addr={}:{};username={};password={};protocol_version={};".format(
             *(self._escape_conf_value(value) for value in (
                 self.questdb_host, self.questdb_http_port, self.questdb_user,
-                self.questdb_password)))
+                self.questdb_password, _LINE_PROTOCOL_VERSION)))
 
     @staticmethod
     def _env_as_int(name: str, default: int) -> int:

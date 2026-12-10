@@ -94,7 +94,8 @@ def test_the_psycopg_connection_string_carries_every_setting():
 def test_the_ingress_config_string_carries_every_setting():
     config = Config(eodhd_api_token="token", questdb_password="secret", questdb_host="db.internal",
                     questdb_http_port=19000, questdb_user="writer")
-    assert config.http_conf == "http::addr=db.internal:19000;username=writer;password=secret;"
+    assert config.http_conf == ("http::addr=db.internal:19000;username=writer;password=secret;"
+                                "protocol_version=2;")
 
 def test_a_config_cannot_be_changed_once_built():
     config = Config(eodhd_api_token="token", questdb_password="secret")

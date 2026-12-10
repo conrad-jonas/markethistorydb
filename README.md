@@ -13,6 +13,9 @@ Copy `.env.example` to `.env` and fill in `EODHD_API_TOKEN` and `QUESTDB_PASSWOR
 
 ### QuestDB server settings
 
+MarketHistoryDB needs QuestDB 9.0 or later: prices and fundamentals are written with version 2
+of QuestDB's line protocol (ILP).
+
 Add to the QuestDB instance's `server.conf` (and restart it):
 
 ```
