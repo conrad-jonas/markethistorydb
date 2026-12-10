@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# The third-party review of pull requests (docs/specs/1_constitution.md, 5.3) by CodeRabbit.
+
+# Settings not named here come from CodeRabbit's web app; without this line, they would be reset
+# to CodeRabbit's defaults.
+inheritance: true
+
+reviews:
+  auto_review:
+    # Automatic reviews never pause (default: after 5 reviewed commits). This has no effect while
+    # the repository has fewer than 10 stars: CodeRabbit then starts no review by itself, and the
+    # comment "@coderabbitai review" starts each one.
+    auto_pause_after_reviewed_commits: 0
+
+  auto_approvals:
+    # Approve a pull request once its latest commit is reviewed, the review's conversations are
+    # resolved and no blocking pre-merge check of CodeRabbit fails; request changes for blocking
+    # findings. Settings in the web app, e.g. risk limits, apply too.
+    enabled: true
+    # The author's comment "@coderabbitai approve" or "@coderabbitai resolve" would approve
+    # without a finished review.
+    allow_author_approval: false

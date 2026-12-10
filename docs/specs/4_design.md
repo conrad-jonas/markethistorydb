@@ -1074,6 +1074,7 @@ in the glossary of `1_constitution.md`.
 | checks of every change | `.github/workflows/ci.yml`, with `.github/scripts/check_workflows.sh` and `.github/scripts/pyright_annotations.jq` |
 | nightly checks | `.github/workflows/nightly.yml`, `.github/scripts/live_summary.py` |
 | action updates | `.github/dependabot.yml` |
+| third-party review | `.coderabbit.yaml`; the remaining settings in CodeRabbit's web app |
 | integration database | `tests/integration_support/database_choice.py` (the choice), `tests/integration/conftest.py` (acting on it) |
 | lock file | `uv.lock`, tracked |
 
@@ -1087,11 +1088,29 @@ in the glossary of `1_constitution.md`.
   - every review conversation resolved before merging. The setting checks only that each
     conversation is resolved, not that it was answered; that every review comment has its
     answer (`1_constitution.md` 5.3) is checked by hand;
-  - no required approving review: the third-party reviewer comments without approving, and
-    GitHub doesn't let authors approve their own pull requests, so a required approval would
-    block every merge. That the review took place is checked by hand before the merge;
+  - no required approving review: GitHub doesn't let authors approve their own pull requests, so
+    for the owner's, a required approval could only come from the third-party reviewer. That the
+    review took place and covers the latest commit is checked by hand before the merge;
   - no force pushes and no deletion of `main`; nobody may bypass the ruleset, the owner
     included.
+- **Third-party review:** CodeRabbit reviews the pull requests, except those opened by a bot,
+  e.g. Dependabot's, which are reviewed by hand. With the settings in `.coderabbit.yaml`, the
+  following applies:
+  - CodeRabbit approves a pull request once the latest commit is reviewed, the review's
+    conversations are resolved and none of its blocking pre-merge checks fails, and requests
+    changes for blocking findings. By default, every actionable finding blocks and the
+    pre-merge checks only warn. Settings in the web app can change this, e.g. a minimum severity
+    for blocking findings, or a maximum risk above which CodeRabbit doesn't approve;
+  - requested changes block the merge, although the ruleset requires no approval, until CodeRabbit
+    approves or its review is dismissed by hand. Neither pushing fixes nor resolving the
+    conversations lifts the block by itself;
+  - GitHub keeps an approval when further commits are pushed, although it covers only the commit
+    it was given on;
+  - authors can't have their own pull request approved by a command (`@coderabbitai approve`,
+    `@coderabbitai resolve`), which would work without a finished review;
+  - automatic reviews don't pause after a number of commits. In a public repository with fewer
+    than 10 stars, such as this one today, CodeRabbit starts no review by itself; the comment
+    `@coderabbitai review` starts each one.
 - **Secret and environment:** the environment `nightly` holds the secret `EODHD_API_TOKEN`, and
   its deployment rule admits the branch `main` only, for administrators too. Only the job *live*
   of `nightly.yml` names it; a job of any other workflow, or on another branch, gets no token.
