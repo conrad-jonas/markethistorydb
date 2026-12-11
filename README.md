@@ -248,8 +248,6 @@ The workflow `.github/workflows/claude.yml` can also start Claude Code in GitHub
 Conrad mentions it in an issue or a comment. Such a run can comment and push to a branch; its
 commits reach `main` only through a pull request, reviewed before the merge.
 
-The agent has been used since September 2026, from commit
-[`5d1a7e1`](https://github.com/conrad-jonas/markethistorydb/commit/5d1a7e1) on. To group the
-commits into topic branches, the history up to the tag `v0.1.0` was rebuilt with the agent in
-October 2026, before it was published. Commits made locally are not marked as written with the
-agent; the descriptions of its pull requests are.
+Before the repository was published, its history up to tag `v0.1.0` was rebuilt to group the
+commits into topic branches. Commits made locally are not marked as written with the agent; the
+descriptions of its pull requests are.
