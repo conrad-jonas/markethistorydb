@@ -251,6 +251,7 @@ of the symbol follow (chapter FUND).
 | The start date 2005-01-01 and the window length are fixed in the code | OPS-3 | `settings-model` |
 | Possible: a reused ticker, i.e. a delisted and an active symbol with the same code on the same venue, would share one price series, and the delisted pass would start after the active symbol's newest bar (not verified against eodhd's lists) | COR-1, PRV-9 | `listings-and-universe` (instrument identity) |
 | The log says "No data exists" also for a symbol that is merely up to date | ING-6 | `code-hygiene` |
+| A daily bar without volume can't be stored: the frame's volume becomes floating-point, the write fails with `SchemaMismatchError` (FLOAT to LONG), and the symbol's new bars are lost for that run. Found on 2026-10-22 against the test database; eodhd sent no such bar among the 63,214 of 7 instruments checked on 2026-10-24. | COR-4 | `code-hygiene` |
 | Not verified: two incremental minute runs leave no gap and no duplicate at the boundary | COR-5 | `test-suite-hardening` |
 
 ---
@@ -383,6 +384,7 @@ look up stored records (REFDATA, PRICES).
 | `exchange`, `symbol`, `sector` and `newest_of_ohlcv` have no docstrings | LIB-6 | `library-contract` |
 | Timezone-aware bounds aren't rejected, local times are read as UTC | COR-11 | `library-contract` |
 | The order of the bars isn't specified | BT-12 | `query-layer` |
+| The types of a price read (`read.ohlcv`, `read.newest_of_ohlcv`) depend on the bars it finds. If none of a venue's bars has a value in a column, the column comes back as `object` for all venues, with `None` instead of NaN for that venue's bars. If a venue has no bars, or no venue is given, every column and the index come back as `object`. Found on 2026-12-12 against the test database. | COR-4 | `code-hygiene` |
 | No aggregation to coarser intervals, no latest *N* bars, no choice of gap handling | BT-10, BT-11, BT-12 | `query-layer` |
 
 ---
