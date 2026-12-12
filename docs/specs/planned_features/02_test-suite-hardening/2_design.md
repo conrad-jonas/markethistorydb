@@ -203,14 +203,19 @@ on exactly the 13 tables `setup` creates, all empty (QUALITY-T04).
 
 ### 4.1 Round trip of bars (STORAGE-T36)
 
-`tests/integration/db/io/test_round_trip.py`. The builders give daily bars of two symbols on two
-venues over three days with a missing `open`, and minute bars with a missing price and a missing
-volume, their timestamps converted from Unix seconds as `WritePriceData` does
+`tests/integration/db/io/test_round_trip.py`. The builders give daily bars of two symbols on each
+of two venues over three days with a missing `open`, and minute bars with a missing price and a
+missing volume, their timestamps converted from Unix seconds as `WritePriceData` does
 (`datetime64[s]`). Each symbol's bars go through `insert.ohlcv`; after the WAL has applied them,
 `read.ohlcv` reads all back. The frames are compared with `pandas.testing.assert_frame_equal`,
 dtypes included, after indexing and sorting both, with the written timestamps cast to
-`datetime64[us]` (STORAGE-S22 states the resolution). A daily bar without volume is left out:
-it can't be stored (known gap), and its test comes with the fix in `code-hygiene`.
+`datetime64[us]` (STORAGE-S22 states the resolution). The comparison is exact
+(`check_exact=True`), and the values would show a loss of precision: the prices and the minute
+volumes don't fit a 32-bit floating-point number, nor the daily volumes a 32-bit integer.
+
+Two known gaps are left out, and their tests come with the fixes in `code-hygiene`: a daily bar
+without volume, which can't be stored, and a venue without bars or without any value in a
+column, whose types differ from those STORAGE-S22 states.
 
 Checked on 2026-10-22 with a script against the test service: values, dtypes and NaN round-trip
 as STORAGE-S22 says; the rows of one venue come back in timestamp order, not grouped by symbol.
@@ -332,6 +337,7 @@ What this feature leaves undone, and where it goes:
 | Faster resets | dropped | decided on 2026-10-22: gain mostly local, against apply-waits and a second reset path |
 | Missing test cases whose behaviour a later feature changes | left to that feature | decided on 2026-10-22: written now, they would be rewritten soon after |
 | Daily bar without volume | fixed in `code-hygiene` | decided on 2026-10-22: this feature changes no file under `src/` |
+| Types of a price read that depend on the bars it finds | fixed in `code-hygiene` | decided on 2026-12-12: this feature changes no file under `src/`, and `code-hygiene` brings COR-4 to Done |
 | Trace script and `spec` markers | a feature of its own, `traceability` | decided on 2026-10-22: it changes how "Implemented by" is maintained |
 | Local smoke test of the console script | none; CI-T05 covers the installed command | past the argument parsing it would reach the application's database through `.env` (`1_specs.md`, Scope) |
 | Checking the rules of the suite | once by hand, in issue 1; no test | decided on 2026-10-23: the configuration implements them, as it does QUALITY-T01, T02 and T04; a change shows in the diff of `pyproject.toml`, or of `tests/unit/conftest.py` for the fixtures that block sockets and database connections (section 5) |
@@ -347,7 +353,7 @@ order:
 | 2 | Test support: `tests/support/builders.py` and the switch of the copies; `FakeDb.calls`; `RecordingQuery(fail_at=…)`; the cleanup of stray tables in `fresh_db` | QUALITY-S04, T04; the test of FUND-T04 |
 | 3 | The Missing unit test cases | STORAGE-T32, PROVIDER-T16, REFDATA-T04, FUND-T09, CLIENT-T03, CLIENT-T08, LOGGING-T03, QUALITY-T03 |
 | 4 | The Missing integration test cases | STORAGE-T10, REFDATA-T12, FUND-T10 |
-| 5 | The round trip of bars; the gap row of the daily volume | STORAGE-S22, T36 |
+| 5 | The round trip of bars; the gap rows of the daily volume and of the types of price reads | STORAGE-S22, T36 |
 | 6 | `FakeSeriesApi`; series across runs; the four passes | PRICES-S09, T13, T14; RUNS-T16 |
 | 7 | The command line in-process; the merge into the global files | CLI-T08 |
 
