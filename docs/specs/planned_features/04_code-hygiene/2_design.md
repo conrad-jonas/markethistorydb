@@ -8,6 +8,7 @@
 | unused code | `db/io/delete.py`; `db/statements/meta.py`, `price.py`, `symbol.py`, `fundamental.py`; `db/tables/exchange.py`, `price.py`, `symbol.py`, `fundamental.py`, `__init__.py`; their tests |
 | reference updates | `db/io/update.py`, `db/io/insert.py`, `db/io/values.py` (new), `db/statements/symbol.py` |
 | daily volume | `setup/schema/price.sql` |
+| types of price reads | `db/tables/price.py`, `db/io/read.py` |
 | up-to-date log | `fetch/download/download_price_data.py` |
 | field names converted once | `fetch/write/write_fundamental_data.py` |
 | HTTP session | `client.py`, `fetch/fetcher.py`, `fetch/download/*.py`, `fetch/eodhd/request_data.py` and the four request classes; `tests/conftest.py` |
@@ -188,7 +189,7 @@ the fundamental tables.
   run, e.g. the update of an exchange at the start of a pass, the command line exits with 5
   (`InsertError`) instead of 8 (`QueryError`, CLI-S05).
 
-## 5 Daily volume
+## 5 Daily volume and the types of price reads
 
 ### 5.1 Checks (2026-10-24)
 
@@ -204,20 +205,39 @@ the fundamental tables.
 ### 5.2 The change
 
 - **Schema:** in `price.sql`, `daily_ohlcv.volume` becomes `DOUBLE`, like `minute_ohlcv.volume`
-  (decided on 2026-10-24). Nothing else changes in the code. The writer sends the frame as it
+  (decided on 2026-10-24). Nothing else changes in the code for it. The writer sends the frame as it
   comes: integer volumes, or floating-point ones with NaN once a bar lacks its volume.
 - **Read:** both price tables give their volume back as `float64`, a missing one as NaN
-  (STORAGE-S22).
+  (STORAGE-S22), through the conversion of 5.3.
 - **Precision:** daily volumes stay far below 2^53. `corporate-actions` adjusts volumes for
   splits on read, which yields fractions anyway.
 - **Existing databases:** no migration, since there is no data to keep. `setup` creates the
   table with the new type.
 - **Why not the alternatives:**
-  - `LONG` with the field left out: the read type would depend on the data, so COR-4 (same
-    types) would need a conversion on read;
-  - a nullable `Int64`: it needs pyarrow, a large dependency, and a conversion on read as well;
+  - `LONG` with the field left out: the writer would have to turn the floating-point volumes of a
+    frame that lacks one back into integers, while `DOUBLE` takes the frame as it comes, as the
+    minute table does;
+  - a nullable `Int64`: it needs pyarrow, a large dependency;
   - dropping the fix: eodhd doesn't send null volumes, but COR-4 would stay open for any
     provider that does.
+
+### 5.3 Fixed types on read
+
+- **Cause:** pandas derives the types of a price read from the rows it gets. psycopg returns a NULL
+  as `None`, so a column that is NULL in every bar of a venue becomes `object`, and so does every
+  column of a venue without bars. Concatenated with the other venues, the whole column is
+  `object`.
+- **The change:** `Read` converts the concatenated frame with `DataFrame.astype`, before it sets the
+  index, in the helper that both price reads share (section 9). That one place also covers a read
+  without any venue. The types stand in `db/tables/price.py`, next to the columns: `str` for the
+  codes, `datetime64[us]` for the timestamp, `float64` for the others.
+- **Volume of a daily bar:** becomes `float64` with the `DOUBLE` column of 5.2. The conversion and
+  that column therefore come in the same issue.
+
+Checked on 2026-12-12 with a prototype of the conversion, fed with rows as psycopg returns them:
+both price reads return the same types for complete bars, a column without any value (in all
+venues or in one), a venue without bars and an empty mapping; a missing value is NaN, and the
+timestamps keep their microseconds.
 
 ## 6 The up-to-date log line
 
@@ -337,7 +357,7 @@ Client.fetch
     helper, `_select_ohlcv(statement, time_frame, symbol_codes_per_exchange, params,
     keep_index_columns)`, runs the loop. `ohlcv` calls it with the period and
     `keep_index_columns=False`; `newest_of_ohlcv` without parameters and with `True`. The results
-    stay exactly as they are, which the existing tests of ACCESS check.
+    stay as they are, which the existing tests of ACCESS check, except for the fixed types (5.3).
   - **`Insert.ohlcv`:** `table = PRICE_TABLE_BY_TIME_FRAME[time_frame]`, then
     `self.table(df, table.NAME, table.TIMESTAMP_COLUMN)`.
   - **`WritePriceData._prepare_data_for_db`:** the timestamp column comes from the mapping. The
@@ -346,7 +366,7 @@ Client.fetch
   - **Effect:** about 25 lines fewer. The database layer names the time frames in one mapping
     and the statement lookups of `Read`, so another time frame, e.g. hourly bars, needs entries
     there instead of edits in four branches. It is a refactoring without a change of behaviour,
-    so it needs no new test case.
+    so it needs no new test case; the one for the fixed types belongs to 5.3.
   - What the request, download and write classes do differently per time frame (one request or
     windows, the timestamp unit) stays as it is: `testable-core` (`4_design.md` 6.7).
 - **`EXCHANGE_URL_CODE = "exchange_url_code"`** in `fetch/utils.py`: `DownloadSymbolData`,
@@ -377,6 +397,7 @@ Client.fetch
 | Formatter | `ruff format`, line length 120, checked in *lint*; one commit, listed in `.git-blame-ignore-revs` | decided on 2026-10-24: one style without hand alignment; 120 fits today's lines |
 | `F401` in `__init__.py` | ignored per file until `library-contract` adds `__all__` | decided on 2026-10-24: no public names decided early, and `ruff --fix` can't delete the re-exports |
 | Missing daily volume | `daily_ohlcv.volume` becomes `DOUBLE` | decided on 2026-10-24: NULL without pyarrow, one read type, as for the minute volume |
+| Types of price reads | converted in `Read`, the same whatever bars are found | decided on 2026-12-12: the gap was found while implementing the round trip of `test-suite-hardening`, and this feature brings COR-4 to Done |
 | HTTP session | one per `Client.fetch`, handed down, closed when the fetch ends | decided on 2026-10-24 |
 | Unused code | everything in `4_design.md` 3.8 goes, the eight fundamental reads included | decided on 2026-10-24: `query-layer` builds its reads with the SQL builder of `schema-from-code` |
 | Deletion from another table | `ValueError`, before any statement | decided on 2026-10-24: a programming error, not a database failure |
@@ -388,7 +409,7 @@ Client.fetch
 | - | ----- | ------ |
 | 1 | Unused code removed; the deletion refuses other tables; `TABLE_NAMES_EXCHANGE` | STORAGE-S19, T04, T30; the tests of `5_test.md` 2.7 |
 | 2 | Reference updates: NULL, ISIN, `InsertError` | STORAGE-S11, S15, T17, T23, T38 |
-| 3 | The daily volume as `DOUBLE`; `PRICE_TABLE_BY_TIME_FRAME` | STORAGE-S04, S22, T36 |
+| 3 | The daily volume as `DOUBLE`; the types of price reads; `PRICE_TABLE_BY_TIME_FRAME` | STORAGE-S04, S22, T36; ACCESS-S05, T14 |
 | 4 | The up-to-date log line; field names converted once; `EXCHANGE_URL_CODE` | PRICES-S07, T06, T11; FUND-S04, T05 |
 | 5 | One HTTP session per fetch | PROVIDER-S24, T28, T29 |
 | 6 | ruff configured and its findings fixed; shebangs, names, lazy logging; the formatter; *lint* required; the merge into the global files | QUALITY-S11, T11; CI-S03, T03, T15 |
@@ -408,7 +429,7 @@ Client.fetch
 
 - **2.2 (columns):** `daily_ohlcv.volume` is `DOUBLE`. "Columns not marked `VARCHAR`, `DOUBLE`,
   `LONG` or `TIMESTAMP`" loses `LONG`, which no table uses any more.
-- **3.2 (table definitions):** `PRICE_TABLE_BY_TIME_FRAME`.
+- **3.2 (table definitions):** `PRICE_TABLE_BY_TIME_FRAME`; the types of the price columns on read.
 - **3.4 (writing):**
   - updates convert their values through `to_sql_value` (`db/io/values.py`), shared with the
     inserts, and wrap `QueryError` in `InsertError`;
@@ -427,7 +448,7 @@ Client.fetch
   convert types, …").
 - **7.6 (known limitations):** the row "Field names are converted to snake_case twice" is
   removed.
-- **9.3 (price reads):** the shared helper of `Read`.
+- **9.3 (price reads):** the shared helper of `Read`, and its conversion to fixed types.
 - **10.2 (client):** `Client.fetch` opens the session.
 - **14.1 (project files):** `pyproject.toml` gains `[tool.ruff]`; `.git-blame-ignore-revs` is
   added.
@@ -435,5 +456,6 @@ Client.fetch
   and the *lint* job.
 - **16.2, 16.3 (CI):** *lint* joins the required checks and loses `continue-on-error`, and runs
   `ruff format --check` too; the bullet on the reporting jobs keeps *types* only.
-- **Appendix A:** rows for the HTTP session per fetch and the floating-point daily volume.
+- **Appendix A:** rows for the HTTP session per fetch, the floating-point daily volume and the
+  fixed types of price reads.
 - **Known limitations:** besides 7.6, no row is removed.
