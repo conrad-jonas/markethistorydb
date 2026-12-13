@@ -27,6 +27,8 @@ def test_every_column_is_found_through_the_meta_statement(fresh_db, table):
         assert len(select(fresh_db, statements.Meta.SELECT_SCHEMA, table.NAME, column_name)) == 1
 
 def test_the_price_tables_index_the_columns_they_are_filtered_by(fresh_db):
+    # The tables are WAL, so QuestDB may apply the indexes setup() adds shortly after setup() returns
+    settle(fresh_db, "daily_ohlcv", "minute_ohlcv")
     for table_name in ("daily_ohlcv", "minute_ohlcv"):
         indexed = {name for name, is_indexed in select(
             fresh_db, 'SELECT "column", indexed FROM table_columns(%s)', table_name) if is_indexed}
