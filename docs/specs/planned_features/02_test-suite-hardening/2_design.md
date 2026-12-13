@@ -94,9 +94,10 @@ markers = [
 - **Why these limits:**
   - unit: the 530 tests take 1.6 s together; 30 s catches e.g. a real backoff wait that a test
     forgot to fake;
-  - integration: the slowest test takes 5.1 s locally (the second fetch run), but the first test
-    of a session also starts the container (CI-S11): pulling the image and waiting up to 60 s
-    for QuestDB to answer SQL;
+  - integration: the slowest test, the fetch of all four passes (4.3), takes 45 s locally, where
+    the suite runs about four times as long as in the *integration* job; and the first test of a
+    session also starts the container (CI-S11): pulling the image and waiting up to 60 s for
+    QuestDB to answer SQL;
   - live: a request may wait 10 s to connect and 120 s for an answer, and is retried (PROVIDER-S03,
     S10). 300 s allows one slow answer and a retry, while a provider stuck in rate limiting
     (waits up to 3600 s, PROVIDER-S11) fails the test instead of holding the nightly run for an
