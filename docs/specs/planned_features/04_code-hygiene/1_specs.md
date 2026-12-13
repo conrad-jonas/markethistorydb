@@ -1,9 +1,10 @@
 # code-hygiene: specification changes
 
 State: Ready · Milestone: M0, fourth feature · Kind: change (STORAGE, PROVIDER, PRICES, FUND,
-QUALITY, CI) · Requirements: COR-4, COR-12, OPS-2, QA-14 · Depends on:
+ACCESS, QUALITY, CI) · Requirements: COR-4, COR-12, OPS-2, QA-14 · Depends on:
 `continuous-integration`; builds on the text of `test-suite-hardening` (STORAGE-S22, T36) and
-`data-integrity-checks` (STORAGE-S19) · Decisions: taken on 2026-10-24 (`2_design.md`, section 11)
+`data-integrity-checks` (STORAGE-S19) · Decisions: taken on 2026-10-24 and 2026-12-12
+(`2_design.md`, section 11)
 
 ## Why
 
@@ -14,11 +15,12 @@ The code carries leftovers that make it harder to read and to trust:
 - deletion paths and statements that nothing calls are kept alive by their own tests;
 - ruff runs with no configuration and reports 474 findings with its defaults.
 
-Six small defects are known as well:
+Seven small defects are known as well:
 
-- an update stores "not a number" instead of NULL;
+- a stored exchange, symbol or sector can't be updated with a missing value held as NaN;
 - a changed ISIN is never stored;
 - a daily bar without volume can't be stored;
+- the types of a price read depend on the bars it finds;
 - a deletion request for an unknown table is ignored;
 - an up-to-date symbol is logged as having no data;
 - every request to eodhd opens a new connection.
@@ -49,10 +51,11 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
   fundamental tables), the `DUMMY_*` constants and the `*TableType` aliases;
   `TABLES_NAMES_EXCHANGE` renamed to `TABLE_NAMES_EXCHANGE`;
 - small fixes:
-  - updates convert values as inserts do (NULL instead of NaN) and report a failure as
+  - updates convert values as inserts do (a missing value to NULL) and report a failure as
     `InsertError`;
   - the symbol update stores the ISIN;
   - the daily volume is floating-point, so a bar without volume is stored;
+  - price reads return the same types whatever bars they find;
   - a deletion request for a table other than a fundamental one raises;
   - an up-to-date symbol is logged as such;
   - field names of fundamentals are converted once;
@@ -85,7 +88,7 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 | MODIFIED | STORAGE-S04 | **Daily bars** (`daily_ohlcv`): one record per timestamp, exchange code and symbol code, holding open, high, low, close, adjusted close and volume as floating-point numbers; a missing value, e.g. a bar without volume, is stored as NULL. Writing a record whose key is stored already replaces the stored record. | MKT-5, COR-1, COR-4, COR-5 |
 | MODIFIED | STORAGE-S11 | Updating a reference record overwrites its columns except the key: every other column of an exchange (addressed by its exchange code), of a symbol (name, country, currency, type and ISIN; addressed by its four key columns) and of a sector (addressed by symbol code and exchange code). Values are converted as for an insert (STORAGE-S10): a missing value is stored as NULL, numpy values as plain values. | MKT-8, COR-4, COR-12 |
 | MODIFIED | STORAGE-S15 | A reference record the database rejects, when it is inserted or updated, raises `InsertError`, without retrying. | LIB-4 |
-| MODIFIED | STORAGE-S22 | **Round trip of bars:** bars written to the daily or minute table and read back with `Read.ohlcv` (ACCESS-S04) equal the written frame, once both are indexed by symbol code and timestamp and sorted. They have the same values; the codes come back as strings, prices and volumes as `float64`, and timestamps as naive datetimes at microsecond resolution (`datetime64[us]`, the resolution QuestDB stores), in UTC (COR-10); a missing price or volume comes back as NaN. The order of the rows read back is not specified (`query-layer` defines one). | COR-4 |
+| MODIFIED | STORAGE-S22 | **Round trip of bars:** bars written to the daily or minute table and read back with `Read.ohlcv` (ACCESS-S04) equal the written frame, once both are indexed by symbol code and timestamp and sorted. They have the same values; the codes come back as strings, prices and volumes as `float64`, and timestamps as naive datetimes at microsecond resolution (`datetime64[us]`, the resolution QuestDB stores), in UTC (COR-10); a missing price or volume comes back as NaN. The types are the same whatever bars are read (ACCESS-S05). The order of the rows read back is not specified (`query-layer` defines one). | COR-4 |
 
 ### Deleting an instrument's records
 
@@ -106,6 +109,12 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 | MODIFIED | PRICES-S07 | **No new bars:** if a symbol has no stored bars of the time frame and the provider has none for the requested period, the log says "No data exists for symbol AAPL (NASDAQ, DAILY, ACTIVE)". If it has stored bars and the provider has no newer ones, or the minute data already reaches the current day, the log says "Symbol AAPL (NASDAQ, DAILY, ACTIVE) is up to date: newest bar 2024-03-05 00:00:00". In both cases nothing is written. If every bar is from before 1970, only the warning of PRICES-S05 is logged and nothing is written. | ING-6 |
 | MODIFIED | FUND-S04 | **Conversion:** the symbol code and exchange code (the venue) are added to the records, whose field names arrive in snake_case (PROVIDER-S20). The dates (`report_date`, `date`, `filing_date`) become datetimes; the text fields (`symbol_code`, `exchange_code`, `before_after_market`, `currency`, `currency_symbol`) stay strings; every other field becomes a floating-point number. The provider sends amounts as strings (e.g. `"383266000000.00"`); a value that is no number or no date (e.g. `"n/a"`, an empty string) is stored as NULL. The caller's records are not modified. | MKT-7, COR-4 |
 
+### Reading prices
+
+| Change | ID | Specification | Satisfies |
+| ------ | -- | ------------- | --------- |
+| MODIFIED | ACCESS-S05 | The result is a `DataFrame` indexed by symbol code and timestamp, with the other columns of the table: `exchange_code`, `open`, `high`, `low`, `close`, `adjusted_close` (daily only) and `volume`. The codes are strings, the prices and the volume `float64` with a missing value as NaN, and the timestamps `datetime64[us]`. These types are the same whatever bars are found, also if a column has no value in any bar, or if there are no bars. The bars of all venues are concatenated; their order is the one the database returns, since the query has no `ORDER BY`. Timestamps are naive and mean UTC (`4_design.md` 2.3). | MKT-12, COR-4, COR-10 |
+
 ### Lint and format
 
 | Change | ID | Specification | Satisfies |
@@ -118,7 +127,7 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 | Requirement | Before | After |
 | ----------- | ------ | ----- |
 | COR-3 | Partial | Partial: the command line asks for confirmation; the library's setup always deletes everything (`library-contract`); a deletion request for a table other than a fundamental one is refused |
-| COR-4 | Partial | Done: verified for bars (STORAGE-S22), reference records and fundamentals; updates store NULL, and a daily bar without volume is stored |
+| COR-4 | Partial | Done: verified for bars (STORAGE-S22), reference records and fundamentals; updates store a missing value as NULL, a daily bar without volume is stored, and price reads return the same types whatever bars they find |
 | COR-12 | Open | Partial: corrections to reference data, the ISIN now included, and to fundamentals reach the stored data on every run; past bars are never requested again (`price-corrections`); no configurable time |
 | ING-6 | Partial | Partial: the log tells a symbol without data from an up-to-date one; the run summary still counts an up-to-date symbol as downloaded (`library-contract`) |
 | OPS-2 | Open | Partial: the provider connections are reused within a fetch; the database connections are still opened per statement and per ingestion call (`connection-reuse`) |
@@ -129,10 +138,11 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 
 | `3_specs.md` | Gap |
 | ------------ | --- |
-| 1.7 STORAGE | An update stores "not a number" instead of NULL (STORAGE-S11) |
+| 1.7 STORAGE | A stored exchange, symbol or sector can't be updated with a missing value … (STORAGE-S11) |
 | 1.7 STORAGE | A deletion request for an unknown table is ignored silently (STORAGE-S19) |
 | 2.6 PROVIDER | A new HTTP connection per request (no shared session) |
 | 3.4 REFDATA | A changed ISIN is never stored: the symbol update leaves it at its first value (STORAGE-S11) |
 | 4.3 PRICES | The log says "No data exists" also for a symbol that is merely up to date |
 | 4.3 PRICES | A daily bar without volume can't be stored … (added by `test-suite-hardening`) |
+| 7.4 ACCESS | The types of a price read depend on the bars it finds … (added by `test-suite-hardening`) |
 | 13.2 QUALITY | ruff isn't configured or enforced |

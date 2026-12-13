@@ -64,7 +64,7 @@ The behaviour implemented today, one chapter per capability. Planned changes are
 | -- | ------------- | --------- |
 | STORAGE-S09 | Price bars and fundamentals are written through QuestDB's HTTP ingestion interface, with the connection settings of the configuration: all records of one call in one batch, on a connection opened for that call. | MKT-2 |
 | STORAGE-S10 | Reference records are written through SQL, one record per statement, with a value for every column of the table in definition order. A field missing from the record, or a missing value, is stored as NULL; a field the table does not define is not written; numpy values are stored as plain values. | MKT-8, COR-4 |
-| STORAGE-S11 | Updating a reference record overwrites its columns except the key: every other column of an exchange (addressed by its exchange code) and of a sector (addressed by symbol code and exchange code); the name, country, currency and type of a symbol (addressed by its four key columns), whose ISIN keeps the value it was inserted with. Values are written as they are, so a missing value is stored as "not a number" instead of NULL. | MKT-8 |
+| STORAGE-S11 | Updating a reference record overwrites its columns except the key: every other column of an exchange (addressed by its exchange code) and of a sector (addressed by symbol code and exchange code); the name, country, currency and type of a symbol (addressed by its four key columns), whose ISIN keeps the value it was inserted with. Values are bound as they are, without the conversion of STORAGE-S10: `None` is stored as NULL, but QuestDB refuses NaN for these text columns, so the update fails with `QueryError` and changes nothing. | MKT-8 |
 | STORAGE-S12 | A transient failure of the ingestion interface (address not resolvable, socket error, connect timeout, server failed to take the records, internal server error, failover) is retried: at most 3 attempts, waiting 10 s and then 20 s. If the last attempt fails, `InsertError` is raised, naming the operation. | ING-1 |
 | STORAGE-S13 | Records the server rejects because they do not fit the table (a column the table does not have, or a value its column type cannot hold) fail at once with `SchemaMismatchError`; the table's columns stay unchanged. This requires the server setting `line.auto.create.new.columns=false` (`4_design.md`, section 1.4); without it, the server adds the column instead. | COR-6 |
 | STORAGE-S14 | Any other rejection, and any other ingestion error (e.g. records that cannot be serialised), fails at once with `InsertError`. Errors that are not ingestion errors pass through unchanged. | LIB-4 |
@@ -99,7 +99,7 @@ The behaviour implemented today, one chapter per capability. Planned changes are
 | Two fundamental periods filed on the same day collapse into one record (STORAGE-S06) | COR-1 | `data-integrity-checks` |
 | A deletion is not atomic; a table can be missing until the next deletion repairs it (STORAGE-S19, S20) | COR-2 | `point-in-time-fundamentals` (no deletes) |
 | `setup` always drops every table; there is no "create what is missing" (STORAGE-S01) | COR-3, OPS-1 | `library-contract` |
-| An update stores "not a number" instead of NULL (STORAGE-S11) | COR-4 | `code-hygiene` |
+| A stored exchange, symbol or sector can't be updated with a missing value that the record holds as NaN, as pandas does for a missing text next to other texts (STORAGE-S11). For an exchange or a symbol, the failed update ends the fetch. A fetch of all exchanges with more than one pass therefore ends at its second pass at the latest, since FOREX has no operating MIC. For a sector, the symbol counts as failed and its fundamentals aren't refreshed. Found on 2026-12-13 against the test database. | COR-4 | `code-hygiene` |
 | A deletion request for an unknown table is ignored silently (STORAGE-S19) | COR-3 | `code-hygiene` |
 | A new connection for every statement and every ingestion call (STORAGE-S09, S16) | OPS-2 | `connection-reuse` |
 | The tables are defined twice, in SQL files and in Python (STORAGE-S02) | ING-20 | `schema-from-code` |
@@ -251,6 +251,7 @@ of the symbol follow (chapter FUND).
 | The start date 2005-01-01 and the window length are fixed in the code | OPS-3 | `settings-model` |
 | Possible: a reused ticker, i.e. a delisted and an active symbol with the same code on the same venue, would share one price series, and the delisted pass would start after the active symbol's newest bar (not verified against eodhd's lists) | COR-1, PRV-9 | `listings-and-universe` (instrument identity) |
 | The log says "No data exists" also for a symbol that is merely up to date | ING-6 | `code-hygiene` |
+| A daily bar without volume can't be stored: the frame's volume becomes floating-point, the write fails with `SchemaMismatchError` (FLOAT to LONG), and the symbol's new bars are lost for that run. Found on 2026-10-22 against the test database; eodhd sent no such bar among the 63,214 of 7 instruments checked on 2026-10-24. | COR-4 | `code-hygiene` |
 | Not verified: two incremental minute runs leave no gap and no duplicate at the boundary | COR-5 | `test-suite-hardening` |
 
 ---
@@ -383,6 +384,7 @@ look up stored records (REFDATA, PRICES).
 | `exchange`, `symbol`, `sector` and `newest_of_ohlcv` have no docstrings | LIB-6 | `library-contract` |
 | Timezone-aware bounds aren't rejected, local times are read as UTC | COR-11 | `library-contract` |
 | The order of the bars isn't specified | BT-12 | `query-layer` |
+| The types of a price read (`read.ohlcv`, `read.newest_of_ohlcv`) depend on the bars it finds. If none of a venue's bars has a value in a column, the column comes back as `object` for all venues, with `None` instead of NaN for that venue's bars. If a venue has no bars, or no venue is given, every column and the index come back as `object`. Found on 2026-12-12 against the test database. | COR-4 | `code-hygiene` |
 | No aggregation to coarser intervals, no latest *N* bars, no choice of gap handling | BT-10, BT-11, BT-12 | `query-layer` |
 
 ---

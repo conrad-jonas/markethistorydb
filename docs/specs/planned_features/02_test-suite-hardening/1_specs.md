@@ -2,7 +2,7 @@
 
 State: In progress · Milestone: M0, second feature · Kind: change (QUALITY; test cases of
 most chapters) · Requirements: QA-5, QA-6, COR-5 · Depends on: `continuous-integration` ·
-Decisions: taken on 2026-10-22, 2026-10-23 and 2026-12-05 (`2_design.md`, section 6)
+Decisions: taken on 2026-10-22, 2026-10-23, 2026-12-05 and 2026-12-12 (`2_design.md`, section 6)
 
 ## Why
 
@@ -47,8 +47,9 @@ behaviour that stays as it is. M0 is the safety net for the refactorings of M2
   the built wheel on every pull request. A subprocess test in the development environment would
   add little, and once past the argument parsing it would load the repository's `.env` (CLI-S02)
   and reach the application's database.
-- **The fix for a daily bar without volume** (found while writing this feature; known gap added
-  below): `code-hygiene`, next to the other fix for COR-4 there.
+- **The fixes for a daily bar without volume and for the types of price reads** (found while
+  writing and implementing this feature; known gaps added below): `code-hygiene`, next to the
+  other fix for COR-4 there.
 - **The trace script in `scripts/` and `spec` markers on the tests** (`1_constitution.md` 6.6):
   `traceability`.
 - **Test doubles checked against their interfaces, seams instead of patched private names**
@@ -77,7 +78,7 @@ behaviour that stays as it is. M0 is the safety net for the refactorings of M2
 
 | Change | ID | Specification | Satisfies |
 | ------ | -- | ------------- | --------- |
-| ADDED | STORAGE-S22 | **Round trip of bars:** bars written to the daily or minute table and read back with `Read.ohlcv` (ACCESS-S04) equal the written frame, once both are indexed by symbol code and timestamp and sorted. They have the same values; the codes come back as strings, prices and the minute volume as `float64`, the daily volume as `int64`, and timestamps as naive datetimes at microsecond resolution (`datetime64[us]`, the resolution QuestDB stores), in UTC (COR-10); a missing price or minute volume comes back as NaN. The order of the rows read back is not specified (`query-layer` defines one). | COR-4 |
+| ADDED | STORAGE-S22 | **Round trip of bars:** bars written to the daily or minute table and read back with `Read.ohlcv` (ACCESS-S04) equal the written frame, once both are indexed by symbol code and timestamp and sorted. They have the same values; the codes come back as strings, prices and the minute volume as `float64`, the daily volume as `int64`, and timestamps as naive datetimes at microsecond resolution (`datetime64[us]`, the resolution QuestDB stores), in UTC (COR-10); a missing price or minute volume comes back as NaN. The types and the NaN hold only if each venue read has, for every column, at least one bar with a value. Otherwise columns come back as `object`. This isn't intended: `Read` leaves the types to pandas, which derives them from the rows it gets. `code-hygiene` fixes it by converting every price read to fixed types (known gap: ACCESS, section 7.4 of `3_specs.md`). The order of the rows read back is not specified (`query-layer` defines one). | COR-4 |
 | ADDED | PRICES-S09 | **Series across runs:** the bars stored for a symbol by several runs hold each bar of the provider's series up to the end of the period last requested for it, exactly once: no gap and no duplicate at the boundaries between runs or between the windows of a run. This holds for runs that are incremental (PRICES-S01, S02), ended between symbols (RUNS-S07, S08) or failed in one of the symbol's minute windows (PRICES-S08), as long as the provider doesn't change bars it has delivered (COR-12, `price-corrections`). | COR-5 |
 
 ## Requirement status after the merge
@@ -86,7 +87,7 @@ behaviour that stays as it is. M0 is the safety net for the refactorings of M2
 | ----------- | ------ | ----- |
 | QA-5 | Open | Done |
 | QA-6 | Open | Done |
-| COR-4 | Partial | Partial: verified for bars (STORAGE-S22), reference records and fundamentals; an update stores NaN instead of NULL, and a daily bar without volume can't be stored (`code-hygiene`) |
+| COR-4 | Partial | Partial: verified for bars (STORAGE-S22), reference records and fundamentals; a stored exchange, symbol or sector can't be updated with a missing value held as NaN, a daily bar without volume can't be stored, and the types of a price read depend on the bars it finds (`code-hygiene`) |
 | COR-5 | Partial | Done |
 
 ## Known gaps closed
@@ -101,4 +102,7 @@ behaviour that stays as it is. M0 is the safety net for the refactorings of M2
 
 | `3_specs.md` | Gap | Requirement | Closed by |
 | ------------ | --- | ----------- | --------- |
-| 4.3 PRICES | A daily bar without volume can't be stored: the frame's volume becomes floating-point, the write fails with `SchemaMismatchError` (FLOAT to LONG), and the symbol's new bars are lost for that run. Found on 2026-10-22 against the test database; whether eodhd sends such bars is not known. | COR-4 | `code-hygiene` |
+| 4.3 PRICES | A daily bar without volume can't be stored: the frame's volume becomes floating-point, the write fails with `SchemaMismatchError` (FLOAT to LONG), and the symbol's new bars are lost for that run. Found on 2026-10-22 against the test database; eodhd sent no such bar among the 63,214 of 7 instruments checked on 2026-10-24. | COR-4 | `code-hygiene` |
+| 7.4 ACCESS | The types of a price read (`read.ohlcv`, `read.newest_of_ohlcv`) depend on the bars it finds. If none of a venue's bars has a value in a column, the column comes back as `object` for all venues, with `None` instead of NaN for that venue's bars. If a venue has no bars, or no venue is given, every column and the index come back as `object`. Found on 2026-12-12 against the test database. | COR-4 | `code-hygiene` |
+
+Issue 5 adds both rows to `3_specs.md` (`2_design.md`, section 7), so the merge finds them there.

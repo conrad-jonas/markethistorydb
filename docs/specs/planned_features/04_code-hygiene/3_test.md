@@ -1,9 +1,9 @@
 # code-hygiene: test changes
 
 Each fix gets a test of the new behaviour: NULL and the ISIN on update, `InsertError` for a
-rejected update, the refused deletion, the daily bar without volume in the round trip, the
-up-to-date log line and the shared session. The tests of the removed code go with it. Lint and
-format are a test case of the level *static*, carried out by the *lint* job.
+rejected update, the refused deletion, the daily bar without volume in the round trip, the types
+of price reads, the up-to-date log line and the shared session. The tests of the removed code go
+with it. Lint and format are a test case of the level *static*, carried out by the *lint* job.
 
 A MODIFIED test case whose tests must be added or changed is Missing until they are. STORAGE-T04
 only loses the clause and the test of the removed meta statement, so it stays Implemented.
@@ -18,7 +18,7 @@ only loses the clause and the test of the removed meta statement, so it stays Im
 | MODIFIED | STORAGE-T17 | When a reference record is updated, then the exchange and the symbol `UPDATE` set every column but the key, the symbol's ISIN included; each `UPDATE` addresses its record by the whole key and binds each value to its own column, a missing value as NULL and a numpy value as a plain value; the sector update needs no join. | STORAGE-S11 | unit | Missing | `unit/db/io/test_update.py`: `test_every_value_is_bound_to_its_own_column`, `test_a_missing_value_is_bound_as_null_and_a_numpy_value_as_a_plain_one` <br>`unit/db/statements/test_exchange.py`: `test_the_update_sets_every_column_but_the_key` <br>`unit/db/statements/test_symbol.py`: `test_the_symbol_update_sets_every_column_but_the_key`, `test_the_sector_update_has_no_join`, `test_a_record_is_addressed_by_its_whole_unique_key` |
 | ADDED | STORAGE-T38 | Given a stored exchange and a stored symbol, when the exchange is updated with a missing value and the symbol with a new ISIN, then the missing value reads back as NULL and the new ISIN is stored. | STORAGE-S11 | integration | Missing | `integration/db/io/test_update.py`: `test_a_missing_value_is_stored_as_null`, `test_a_changed_isin_is_stored` |
 | MODIFIED | STORAGE-T23 | Given a reference record the database rejects, when it is inserted or updated, then `InsertError` is raised without retrying. | STORAGE-S15 | unit | Missing | `unit/db/io/test_insert.py`: `test_a_rejected_lookup_record_is_reported_as_an_insert_error_without_retrying` <br>`unit/db/io/test_update.py`: `test_a_rejected_update_is_reported_as_an_insert_error_without_retrying` |
-| MODIFIED | STORAGE-T36 | Given daily bars of two symbols on two venues over three days with a missing open and a missing volume, and minute bars with a missing price and a missing volume, when each symbol's bars are written and all are read back with `Read.ohlcv`, then the frames read back equal the written ones in values, dtypes and missing values, after indexing and sorting, with the timestamps at microsecond resolution. | STORAGE-S22 | integration | Missing | `integration/db/io/test_round_trip.py`: `test_daily_bars_read_back_equal_the_bars_written`, `test_minute_bars_read_back_equal_the_bars_written` (from `test-suite-hardening`) |
+| MODIFIED | STORAGE-T36 | Given daily bars of two symbols on each of two venues over three days, one venue's with a missing open and a missing volume, the other's all without adjusted close, and minute bars with a missing price and a missing volume, when each symbol's bars are written and all are read back with `Read.ohlcv`, then the frames read back equal the written ones in values, dtypes and missing values, after indexing and sorting, with the timestamps at microsecond resolution. | STORAGE-S22 | integration | Missing | `integration/db/io/test_round_trip.py`: `test_daily_bars_read_back_equal_the_bars_written`, `test_minute_bars_read_back_equal_the_bars_written` (from `test-suite-hardening`) |
 
 ### Deleting an instrument's records
 
@@ -43,6 +43,12 @@ only loses the clause and the test of the removed meta statement, so it stays Im
 
 FUND-T05 keeps its text and tests. It verified FUND-S04, whose conversion of names moves to
 PROVIDER-S20 alone.
+
+### Reading prices
+
+| Change | ID | Test case | Verifies | Level | Status | Implemented by |
+| ------ | -- | --------- | -------- | ----- | ------ | -------------- |
+| ADDED | ACCESS-T14 | Given a column without a value in any bar of one venue or of all, a venue without bars, or an empty mapping, when bars or the newest bars are read, then the columns and the index have the types they have for complete bars, and a missing value is NaN. | ACCESS-S05, ACCESS-S06 | unit | Missing | `unit/db/io/test_read.py`: `test_the_types_of_a_price_read_are_the_same_whatever_bars_it_finds` |
 
 ### Lint and format
 
