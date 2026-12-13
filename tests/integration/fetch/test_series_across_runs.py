@@ -56,6 +56,7 @@ def _fetch(client: Client, db: Database, time_frame: TimeFrame | None = None,
     :param db: Database interfaces on the test instance
     :param time_frame: Time frame of the only pass (a daily and then a minute pass if unset)
     :param should_stop: Stop function of the fetch
+    :raises UserInterruptError: If *should_stop* returned True
     """
     try:
         client.fetch(time_frame, SymbolStatus.ACTIVE, "USA Stocks", should_stop)

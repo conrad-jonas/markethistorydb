@@ -83,6 +83,12 @@ def series_api(monkeypatch) -> FakeSeriesApi:
 
         @classmethod
         def now(cls, tz=None):
+            """
+            Returns the fake's current time instead of the clock's.
+
+            :param tz: Time zone asked for, which has to be UTC
+            :return: The fake's *now* as an aware datetime in UTC
+            """
             assert tz is UTC, "now() asked for local time"
             return cls.combine(fake_series_api.now.date(), fake_series_api.now.time(), tzinfo=UTC)
 
