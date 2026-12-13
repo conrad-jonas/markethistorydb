@@ -73,7 +73,7 @@ records the race without fixing it (decided on 2026-10-23), and adds the baselin
 
 | Change | ID | Specification | Satisfies |
 | ------ | -- | ------------- | --------- |
-| ADDED | PROVIDER-S23 | **Value semantics:** live contract checks use the public demo token against AAPL.US around its 4:1 split of 2020-08-31. They verify what the code and the planned features rely on:<br>• end-of-day open, high, low, close and volume are as traded, not adjusted for splits;<br>• the adjusted close is adjusted for splits and dividends, with at most 4 decimals;<br>• intraday bars are as traded, with timestamps in Unix seconds UTC and `gmtoffset` 0;<br>• an intraday request returns the bars at both of its bounds.<br>They run nightly (CI-S08), whatever the state of the account. | COR-17 |
+| ADDED | PROVIDER-S23 | **Value semantics:** live contract checks use the public demo token against AAPL.US around its 4:1 split of 2020-08-31. They verify what the code and the planned features rely on:<br>• end-of-day open, high, low, close and volume are as traded, not adjusted for splits;<br>• the adjusted close is adjusted for splits and dividends, with at most 4 decimals;<br>• intraday bars are as traded, with timestamps in Unix seconds UTC and `gmtoffset` 0;<br>• an end-of-day request returns the bar of its first day, and an intraday request the bars at both of its bounds.<br>They run nightly (CI-S08), whatever the state of the account. | COR-17 |
 
 ### Presentation of the live results
 

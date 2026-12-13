@@ -20,7 +20,7 @@ assertions.
 
 | Change | ID | Test case | Verifies | Level | Status | Implemented by |
 | ------ | -- | --------- | -------- | ----- | ------ | -------------- |
-| ADDED | PROVIDER-T26 | Given AAPL's end-of-day bars from 2020-08-26 to 2020-09-02 with the demo token, then across the split day of 2020-08-31 the close falls by a factor between 3 and 5, the adjusted close changes by less than 20 %, the volume changes by a factor below 2, and every adjusted close has at most 4 decimals. | PROVIDER-S23 | live | Missing | `live/test_eodhd_semantics.py`: `test_end_of_day_prices_are_as_traded_and_only_the_adjusted_close_is_adjusted` |
+| ADDED | PROVIDER-T26 | Given AAPL's end-of-day bars from 2020-08-26 to 2020-09-02 with the demo token, then the first bar is that of 2020-08-26, and across the split day of 2020-08-31 the close falls by a factor between 3 and 5, the adjusted close changes by less than 20 %, the volume changes by a factor below 2, and every adjusted close has at most 4 decimals. | PROVIDER-S23 | live | Missing | `live/test_eodhd_semantics.py`: `test_end_of_day_prices_are_as_traded_and_only_the_adjusted_close_is_adjusted` |
 | ADDED | PROVIDER-T27 | Given AAPL's minute bars from 2020-08-28 19:57 to 2020-08-31 13:32 UTC with the demo token, then the first bar is at 19:57 and the last at 13:32, every bar has `gmtoffset` 0 and a `datetime` equal to its timestamp in UTC, and the close falls by a factor between 3 and 5 across the split. | PROVIDER-S23 | live | Missing | `live/test_eodhd_semantics.py`: `test_minute_prices_are_as_traded_in_utc_with_both_bounds_included` |
 
 ### Presentation of the live results
