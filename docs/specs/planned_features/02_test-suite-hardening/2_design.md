@@ -418,4 +418,6 @@ merges it into the global files (`1_constitution.md` 6.4).
 - 16.4 Workflow `nightly.yml`: the *live* job runs `uv run pytest -m live --junitxml=live.xml`;
   the paragraph after the table says that the closing report (`-ra`, QUALITY-S06) lists the
   tests that did not pass, the skipped ones with their reasons, instead of naming `-rs`.
+- Appendix A: rows for the live tests as opt-in, for the rules of the suite as settings without
+  tests of their own, and for the blocked connections of unit tests.
 - No row of "Known limitations" is removed.
