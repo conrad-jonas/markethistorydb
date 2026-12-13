@@ -153,7 +153,7 @@ names only those.
 | `symbol(**fields)` | a symbol as `pd.Series`: AAPL on NASDAQ, list code US | the constant `_SYMBOL = pd.Series(...)` of 8 modules; `_symbol(...)` of `integration/fetch/write/test_write_symbol_data.py` and `unit/fetch/download/test_download_fundamental_data.py` |
 | `exchange(**fields)` | an exchange: USA Stocks, code US | `_EXCHANGE` of `unit/fetch/write/test_write_exchange_data.py`; `_exchange(...)` of `integration/fetch/write/test_write_exchange_data.py` |
 | `daily_bars(symbol_code="AAPL", exchange_code="NASDAQ", days=(2,), **columns)` | daily bars of January 2024 with the table's columns | `_daily_prices(...)` of `integration/db/io/test_insert.py` and `test_read.py` |
-| `minute_bars(symbol_code="AAPL", exchange_code="NASDAQ", minutes=(0,), **columns)` | minute bars from 2024-01-02 14:30 UTC on | new; for the round trip and the series tests |
+| `minute_bars(symbol_code="AAPL", exchange_code="NASDAQ", minutes=(0,), **columns)` | minute bars from 2024-01-02 14:30 UTC on | new; for the round trip |
 | `balance_sheet(**fields)` | a quarterly balance sheet frame as the provider sends it | `_balance_sheet(...)` of `unit/fetch/write/test_write_fundamental_data.py` |
 
 Helpers that build something else stay in their module, e.g. the row tuples `_daily_row` and
@@ -166,16 +166,25 @@ A fake provider for the tests of PRICES-S09, in `tests/fakes.py`, built on `Fake
 - It holds a fixed series per symbol: a daily bar per weekday, and minute bars around midnight
   UTC of every day (23:58 to 00:02), so that every window boundary, which falls on 00:00 UTC
   (PRICES-S03), has bars on both sides and on the boundary itself.
-- It answers `/eod/<symbol>` with the daily bars from the request's `from` on, and
-  `/intraday/<symbol>` with the minute bars between `from` and `to`, both inclusive, as
-  eodhd's are (PROVIDER-S23); only bars before the pinned "now" exist. The other endpoints
-  answer with the sample payloads, as in `FakeRoutedApi`.
-- The series start some 130 days before "now", so a symbol's history crosses a window boundary
-  while most of the windows from 2005 come back empty.
-- A test can make a chosen request fail, e.g. "the third intraday request for MSFT", with a
-  payload missing a field, which raises `CompatibilityError` without retries.
-- "Now" is pinned by replacing the module's `datetime`, as the unit tests of PRICES do
-  (`4_design.md` 6.7; `testable-core` brings an injected clock).
+- It answers `/eod/<symbol>` with the daily bars from the request's `from` on, that day included,
+  and `/intraday/<symbol>` with the minute bars between `from` and `to`, both included, as eodhd
+  does; `data-integrity-checks` checks both against the real API (PROVIDER-S23). Only bars whose
+  day or minute is over at the pinned "now" exist. The other endpoints answer with the sample
+  payloads, as in `FakeRoutedApi`.
+- A bar's prices and volume are derived from its symbol and its time, so that a bar stored under
+  another symbol or time shows.
+- A test can make a chosen request fail, e.g. "the third intraday request for MSFT", with bars
+  missing a field, which raises `CompatibilityError` without retries. The request must have bars:
+  an empty answer lacks no field, and a window without bars leaves no gap when it is lost.
+- The fixture `series_api` of `tests/conftest.py` puts the fake behind the request layer and pins
+  "now" by replacing the module's `datetime`, as the unit tests of PRICES do (`4_design.md` 6.7;
+  `testable-core` brings an injected clock). A test moves "now" on between two runs.
+- The fixture pins "now" to 2006-01-10 and starts the series on 2005-12-15. The minute history from
+  2005 on then has four windows: the first two are empty, and the series crosses the boundary
+  between the third and the fourth, 2005-12-27. With a "now" in 2026, the bars would fall into the
+  last of about 65 windows, and the third one, which PRICES-T14 lets fail, would have none. The
+  series are short because the minute table has a partition per day: with series of 130 days, the
+  two tests of 4.2 took 27 s instead of 9 s.
 
 ### 3.3 Call log and failing query
 
@@ -224,15 +233,26 @@ as STORAGE-S22 says; the rows of one venue come back in timestamp order, not gro
 ### 4.2 Series across runs (PRICES-T13, T14)
 
 `tests/integration/fetch/test_series_across_runs.py`, with `FakeSeriesApi` behind a `Client` on
-the test database:
+the test database. The provider has no fundamentals here: the tests don't look at them, and
+writing them takes most of a run's time.
 
 - **PRICES-T13:** a minute pass with "now" on day *D*, then one on *D* + 1. The stored bars equal
-  the fake's series up to 00:00 UTC of *D* + 1, each once.
-- **PRICES-T14:** three symbols, a daily and a minute pass per run. Run 1 is stopped after the
-  first symbol (its stop function turns true); in run 2, the third window of the second symbol
-  fails; run 3 completes. Each symbol's stored daily and minute series then equals the fake's.
+  the fake's series up to 00:00 UTC of *D* + 1, each once. The test also counts the requests, four
+  in the first run and one in the second: a second run that requested the whole history again would
+  store the same bars.
+- **PRICES-T14:** three symbols, a daily and a minute pass per run, each run a day after the one
+  before. Run 1 is stopped after the first symbol of its daily pass (its stop function turns
+  true), which ends the fetch before the minute pass; in run 2, the third window of the second
+  symbol fails; run 3 completes. Each symbol's stored daily and minute series then equals the
+  fake's. After runs 1 and 2, the test checks which symbols have bars, so that a run that wasn't
+  stopped or didn't fail shows.
 - The comparison covers timestamps and values, so a gap, a duplicate and a shifted bar all fail
   it.
+- Checked on 2026-12-13 by breaking the code: the tests fail if the next minute run starts 2
+  minutes or a day after the newest bar, the next daily run 2 days after it, or a window a day
+  after the previous one; if a minute request ends at "now"; if a failed window is skipped; and if
+  the minute table has no deduplication. A window that starts 2 minutes late moves the boundaries
+  away from midnight, where the fake has no bars; the unit test of PRICES-T07 catches that.
 
 ### 4.3 The four passes (RUNS-T16)
 
@@ -358,7 +378,7 @@ order:
 | 6 | `FakeSeriesApi`; series across runs; the four passes | PRICES-S09, T13, T14; RUNS-T16 |
 | 7 | The command line in-process; the merge into the global files | CLI-T08 |
 
-Issues 3 to 7 use the builders of issue 2. The pull request of issue 7 completes the feature and
+Issues 3 to 5 use the builders of issue 2. The pull request of issue 7 completes the feature and
 merges it into the global files (`1_constitution.md` 6.4).
 
 ## 8 Open questions

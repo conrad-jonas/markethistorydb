@@ -4,7 +4,7 @@
 
 | Part | Files (under `src/markethistorydb/` unless named otherwise) |
 | ---- | ----- |
-| Token in the header | `fetch/eodhd/request_data.py`, `fetch/eodhd/url.py`, the four request classes in `fetch/eodhd/`; `tests/conftest.py` (`scripted_api`, `routed_api`), the request tests, `tests/live/test_eodhd_contract.py` |
+| Token in the header | `fetch/eodhd/request_data.py`, `fetch/eodhd/url.py`, the four request classes in `fetch/eodhd/`; `tests/fakes.py` (the fakes of `scripted_api` and `routed_api`), the request tests, `tests/live/test_eodhd_contract.py` |
 | Masking | `utils/redact.py`, `utils/logger.py`, `utils/__init__.py`, `cli.py`; `tests/unit/utils/test_redact.py`, `tests/unit/utils/test_logger.py`, `tests/unit/test_cli.py` |
 | Password in database errors | `tests/integration/db/io/test_query.py`, `tests/integration/setup/test_main.py`, `tests/integration/db/io/test_insert.py`; `tests/integration/conftest.py` (the container fixture, `4_design.md` 16.5); `README.md` (QuestDB server settings) |
 | Security lint | `pyproject.toml` |
@@ -24,7 +24,8 @@
   `redact(text, (self._api_token,))`, and the request exceptions stay unchained. With no token in
   the URL, their messages carry none today; the masking guards against a provider page or a
   library message that echoes it.
-- **Fakes:** `scripted_api` and `routed_api` record the `auth` of each call. The tests of
+- **Fakes:** `scripted_api` and `routed_api` record the `auth` of each call, and so does
+  `series_api`, whose fake inherits `get` from that of `routed_api`. The tests of
   PROVIDER-T01 apply it to a prepared request and assert the header, and that no parameter
   holds the token.
 - **Redirect (PROVIDER-T30):** the token must reach eodhd.com and no other host, also when eodhd,

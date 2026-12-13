@@ -72,7 +72,7 @@ PROVIDER-S20 alone.
 | Test | Test case | Change |
 | ---- | --------- | ------ |
 | `unit/fetch/write/test_write_fundamental_data.py`: the record-set fixture | FUND-T06 to FUND-T09 | snake_case field names, as the request class delivers them |
-| `tests/conftest.py`: `scripted_api`, `routed_api` | several | replace `requests.Session.get` as well as `requests.get` |
+| `tests/conftest.py`: `scripted_api`, `routed_api`, `series_api` | several | replace `requests.Session.get` as well as `requests.get` |
 | `unit/db/tables/test_exchange.py`: `test_the_table_is_listed_by_name` | STORAGE-T05 | `TABLE_NAMES_EXCHANGE` |
 | `unit/fetch/test_fetcher.py` | several of RUNS | the renamed `_download_…` attributes |
 | every test module | — | ruff's fixes and the formatter |

@@ -71,5 +71,5 @@ The other 8 Missing test cases are left to the features named in `1_specs.md`, S
   limits, and the sockets and database connections blocked in unit tests; the new counts. "No end-to-end tests yet" names CLI-T08 and
   RUNS-T16 as the closest; the nightly end-to-end level stays planned, in `ingestion-efficiency`.
 - 1.2: rows for `tests/support/builders.py`, `FakeSeriesApi`, `FakeDb.calls` and
-  `RecordingQuery(fail_at=…)`; the row of `tests/unit/conftest.py` names the fixtures
-  `no_network` and `no_database_connection`.
+  `RecordingQuery(fail_at=…)`; the row of `tests/conftest.py` names the fixture `series_api`, that
+  of `tests/unit/conftest.py` the fixtures `no_network` and `no_database_connection`.

@@ -313,7 +313,7 @@ Client.fetch
 
 ### 8.3 Tests
 
-- **Fakes:** the fixtures `scripted_api` and `routed_api`, and so `FakeSeriesApi`, replace
+- **Fakes:** the fixtures `scripted_api`, `routed_api` and `series_api` replace
   `requests.Session.get` as well as `requests.get`, so the tests through `Client` and `Fetcher`
   keep their fakes.
 - **PROVIDER-T28:** a request class with a session sends through it; one without a session sends
