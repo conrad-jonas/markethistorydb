@@ -13,19 +13,24 @@ capability, in the order of `3_specs.md`. Planned test changes are in
 
 | Level | Directory | Tests | What it needs | What it checks |
 | ----- | --------- | ----- | ------------- | -------------- |
-| unit | `tests/unit/` | 552 | nothing: the provider API and the database are faked | logic, error handling, the SQL and requests that are sent |
-| integration | `tests/integration/` | 73 | a throwaway QuestDB: a container, or the instance the override names | behaviour against a real database |
+| unit | `tests/unit/` | 565 | nothing: the provider API and the database are faked | logic, error handling, the SQL and requests that are sent |
+| integration | `tests/integration/` | 87 | a throwaway QuestDB: a container, or the instance the override names | behaviour against a real database |
 | live | `tests/live/` | 18 | network access; for some endpoints an `EODHD_API_TOKEN` | the contract of the real eodhd.com API |
 
-Counts as collected on 2026-11-26 (643 in total, parametrised cases counted one by one).
+Counts as collected on 2026-12-13 (670 in total, parametrised cases counted one by one).
 
 - **Markers:** `unit`, `integration` and `live` are registered in `pyproject.toml`. Each
   directory's `conftest.py` marks its tests, so `-m` selects a level.
 - **Commands:**
   - `uv run pytest -m unit --cov` runs the unit tests with the coverage gate: 100 % line and
     branch coverage of `src/` and `.github/scripts/` (`fail_under = 100`).
-  - `uv run pytest -m "not live"` runs unit and integration tests.
-  - `uv run pytest` runs all three levels. Live tests run by default (QA-6 is Open).
+  - `uv run pytest` runs the unit and integration tests.
+  - `uv run pytest -m live` runs the live tests. They run only when `-m` selects them
+    (QUALITY-S05).
+- **Rules of the suite** (QUALITY-S06 to S09): an unknown marker or configuration key ends the
+  run; a warning fails its test; a test is stopped after 30 s (unit), 120 s (integration) or
+  300 s (live), its fixtures included; a unit test can't open a network socket or a database
+  connection. `4_design.md`, chapter 15, names where each rule is configured.
 - **Integration tests** run against the QuestDB named by `QUESTDB_TEST_HOST`,
   `QUESTDB_TEST_PG_PORT` and `QUESTDB_TEST_HTTP_PORT` (optionally `QUESTDB_TEST_USER`,
   `QUESTDB_TEST_PASSWORD`), from the environment or `.env`, if all three are set. Otherwise they
@@ -34,28 +39,29 @@ Counts as collected on 2026-11-26 (643 in total, parametrised cases counted one 
   - They are skipped with neither, or when the named instance cannot be reached within 2 s.
   - They stop the whole run (exit code 3) if the named instance is the one the `QUESTDB_*`
     variables point the application to, because every test drops all tables (QA-3).
-  - Each test starts on empty tables (`fresh_db` runs `setup`). Helpers wait up to 15 s for a WAL
-    table to apply a write.
+  - Each test that uses the tables starts on exactly those `setup` creates, all empty:
+    `fresh_db` drops every other table except QuestDB's own, then runs `setup`. Helpers wait up
+    to 15 s for a WAL table to apply a write.
   - Locally without Docker, the named instance is a separate QuestDB service (ports 19000 and
     18812); in CI, the container.
 - **Live tests** call eodhd.com. Endpoints the public demo token serves use it; the others need
   `EODHD_API_TOKEN` and spend that account's calls, and are skipped without it or when eodhd.com
   refuses it. In CI they run nightly, with the account's token (CI-S08).
 - **No end-to-end tests yet.** No test runs the whole chain: command line or `Client`, the real
-  provider, a real database, and reading the result back. The closest are integration tests that
-  run `Client` and `Fetcher` against the test QuestDB with a faked provider (chapters RUNS and
-  CLIENT). Planned: an in-process test of the command line against the test QuestDB with a faked
-  provider (`test-suite-hardening`) and a nightly end-to-end test against the real provider
-  (`ingestion-efficiency`). The installed console script is run by the *build* job of CI
-  (CI-T05).
+  provider, a real database, and reading the result back. The closest are integration tests with
+  a faked provider: the command line in-process (CLI-T08), a fetch of all four passes (RUNS-T16),
+  and `Client` from the setup to reading the bars back (CLIENT-T06). Planned: a nightly
+  end-to-end test against the real provider (`ingestion-efficiency`). The installed console
+  script is run by the *build* job of CI (CI-T05).
 
 ### 1.2 Shared test support
 
 | Where | What |
 | ----- | ---- |
-| `tests/fakes.py` | `FakeScriptedApi`, `FakeRoutedApi`, `FakeResponse` (provider API); `FakeQuery`, `FakeCursor`, `FakeConnection`, `RecordingQuery`, `Recorder`, `FakeDb` (database); `FakeClock`, `FakeConfig`; `load_payload` |
-| `tests/conftest.py` | fixtures `slept` (records waits instead of sleeping), `scripted_api`, `routed_api`, `clock`, `reset_logging` |
-| `tests/unit/conftest.py` | fixture `local_time_off_utc` (runs a test with the local time zone set away from UTC) |
+| `tests/fakes.py` | `FakeScriptedApi`, `FakeRoutedApi`, `FakeSeriesApi`, `FakeResponse` (provider API); `FakeQuery`, `FakeCursor`, `FakeConnection`, `RecordingQuery`, `Recorder`, `FakeDb` (database); `FakeClock`, `FakeConfig`; `load_payload`. <br>• `FakeSeriesApi` serves a fixed daily and minute series per symbol, cut to the requested period as eodhd.com cuts it. <br>• `RecordingQuery(fail_at=n)` fails at the *n*-th statement. <br>• `FakeDb.calls` logs the calls of all its interfaces in order. |
+| `tests/support/builders.py` | builders of test data: `symbol`, `exchange`, `daily_bars`, `minute_bars`, `balance_sheet`; each returns typical values, which keyword arguments replace |
+| `tests/conftest.py` | fixtures `slept` (records waits instead of sleeping), `scripted_api`, `routed_api`, `series_api` (`FakeSeriesApi`, with "now" pinned to the fake's), `clock`, `reset_logging` |
+| `tests/unit/conftest.py` | fixtures `no_network` and `no_database_connection`, used by every unit test (QUALITY-S09); `local_time_off_utc` (runs a test with the local time zone set away from UTC) |
 | `tests/integration_support/database_choice.py` | `choose_test_database`: the choice between the named instance, a container and a skip, as a pure function of the environment and of whether Docker answers |
 | `tests/data/eodhd/*.json` | sample payloads of the five endpoints: `exchanges-list`, `exchange-symbol-list`, `eod`, `intraday`, `fundamentals` |
 | `tests/unit/db/tables/schema.py` | parses the `CREATE TABLE` statements of the schema files, for comparison with the table definitions |
@@ -103,9 +109,10 @@ Counts as collected on 2026-11-26 (643 in total, parametrised cases counted one 
 | -- | --------- | -------- | ----- | ------ | -------------- |
 | STORAGE-T08 | Given a daily bar, when it is written, then it reads back unchanged and the table's columns stay the same; when the same bars are written twice, then each is stored once. | STORAGE-S04 | integration | Implemented | `integration/db/io/test_insert.py`: `test_a_record_round_trips_without_changing_the_table_s_columns`, `test_prices_sent_twice_are_stored_once` |
 | STORAGE-T09 | Given minute bars, when they are written, then they read back unchanged. | STORAGE-S05 | integration | Implemented | `integration/db/io/test_insert.py`: `test_minute_prices_round_trip` |
-| STORAGE-T10 | Given a fundamental record, when a record with the same symbol code, exchange code and key date is written, then only the new record is stored. | STORAGE-S06 | integration | Missing | — |
+| STORAGE-T10 | Given a fundamental record, when a record with the same symbol code, exchange code and key date is written, then only the new record is stored. | STORAGE-S06 | integration | Implemented | `integration/db/io/test_insert.py`: `test_a_fundamental_record_with_a_stored_key_replaces_it` |
 | STORAGE-T11 | Given a reference record, when it is written through SQL, then the very next read finds it; the ingestion interface cannot write a reference table. | STORAGE-S07, STORAGE-S10 | integration | Implemented | `integration/db/io/test_insert.py`: `test_a_lookup_record_is_visible_to_the_very_next_read`, `test_the_ingress_cannot_write_a_lookup_table` |
 | STORAGE-T12 | Given a daily bar dated 1969-12-31, when it is written, then `InsertError` is raised at once, without waiting for a retry. | STORAGE-S08 | integration | Implemented | `integration/db/io/test_insert.py`: `test_a_value_the_table_cannot_store_fails_at_once_instead_of_being_retried` |
+| STORAGE-T36 | Given daily bars of two symbols on each of two venues over three days with a missing open, and minute bars with a missing price and a missing volume, when each symbol's bars are written and all are read back with `Read.ohlcv`, then the frames read back equal the written ones in values, dtypes and missing values, after indexing and sorting, with the timestamps at microsecond resolution. | STORAGE-S22 | integration | Implemented | `integration/db/io/test_round_trip.py`: `test_daily_bars_read_back_equal_the_bars_written`, `test_minute_bars_read_back_equal_the_bars_written` |
 
 ### 2.3 Writing
 
@@ -141,7 +148,7 @@ Counts as collected on 2026-11-26 (643 in total, parametrised cases counted one 
 | -- | --------- | -------- | ----- | ------ | -------------- |
 | STORAGE-T30 | When a symbol is deleted from a fundamental table, then the statements copy every record except those of that symbol on that exchange, drop the table and rename the copy, in that order, and the copy keeps its timestamp and deduplication keys; a deletion request for a table outside the three families is left alone. | STORAGE-S19 | unit | Implemented | `unit/db/io/test_delete.py`: `test_a_fundamental_table_keeps_its_timestamp_and_dedup_keys`, `test_a_table_outside_the_known_families_is_left_alone` <br>`unit/db/statements/test_fundamental.py`: `test_the_copy_keeps_every_record_but_those_of_the_one_symbol_on_the_one_exchange`, `test_the_symbol_is_dropped_by_copy_drop_and_rename_in_that_order` |
 | STORAGE-T31 | Given a fundamental table holding several symbols, when one symbol is deleted, then only its records are gone. | STORAGE-S19 | integration | Implemented | `integration/db/io/test_delete.py`: `test_a_fundamental_table_loses_the_symbol_only` |
-| STORAGE-T32 | Given a deletion whose statement *n* fails, then `QueryError` is raised and statements 1 to *n*−1 stay applied; one test per position in the sequence. | STORAGE-S19 | unit | Missing | — |
+| STORAGE-T32 | Given a deletion whose statement *n* fails, then `QueryError` is raised and statements 1 to *n*−1 stay applied; one test per position in the sequence. | STORAGE-S19 | unit | Implemented | `unit/db/io/test_delete.py`: `test_a_failing_statement_ends_the_deletion_and_keeps_the_earlier_ones` |
 | STORAGE-T33 | Before a deletion, the table and its copy are looked up; a copy left next to the table is dropped; a copy left without the table takes the table's name back. | STORAGE-S20 | unit | Implemented | `unit/db/io/test_delete.py`: `test_the_table_and_its_copy_are_looked_up_before_the_copy_is_made`, `test_a_leftover_copy_is_dropped_while_the_table_still_exists`, `test_a_leftover_copy_takes_the_table_s_name_back_once_the_table_is_gone` |
 | STORAGE-T34 | Given a copy left next to the table, the deletion succeeds; given a copy left without the table, it takes the table's place with every record. | STORAGE-S20 | integration | Implemented | `integration/db/io/test_delete.py`: `test_a_copy_left_next_to_the_table_does_not_block_the_deletion`, `test_a_copy_left_without_the_table_takes_its_place_with_every_record` |
 
@@ -190,7 +197,7 @@ provider's test modules check the selection of exchanges and venues; they belong
 | PROVIDER-T13 | A wait is slept in short slices that add up to the delay, ends early once `should_stop` turns true (raising `UserInterruptError`), and a zero wait returns after a single poll. | PROVIDER-S12 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_waiting_for_a_retry_is_interruptible` <br>`unit/utils/test_backoff.py`: `test_a_wait_is_slept_in_short_slices_that_add_up_to_the_delay`, `test_a_wait_ends_early_once_should_stop_turns_true`, `test_a_zero_wait_returns_after_a_single_poll` |
 | PROVIDER-T14 | Given a request exception no retry can fix, then `RequestError` is raised at once. | PROVIDER-S13 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_a_request_exception_no_retry_can_fix_is_a_request_error_at_once` |
 | PROVIDER-T15 | The error message is limited in length however long the body; an error page echoing the token, a token at the cut-off point, and a request exception carrying the token in its URL never put the token into the raised error. | PROVIDER-S14 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_error_message_does_not_grow_with_the_response_body`, `test_an_error_page_echoing_the_token_does_not_carry_it_into_the_error`, `test_a_token_at_the_cut_off_point_is_masked_rather_than_cut_in_half`, `test_the_error_raised_for_a_request_exception_does_not_carry_the_api_token` |
-| PROVIDER-T16 | Given a request that is retried and then given up, then the warning and the error logged name the URL but do not contain the token. | PROVIDER-S14 | unit | Missing | — |
+| PROVIDER-T16 | Given a request that is retried and then given up, then the warning and the error logged name the URL but do not contain the token. | PROVIDER-S14 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_the_retry_warning_and_the_give_up_error_name_the_url_without_the_token` |
 | PROVIDER-T17 | Given a body that is not JSON, then `CompatibilityError` is raised. | PROVIDER-S15 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_a_body_that_is_not_json_is_a_compatibility_error` |
 | PROVIDER-T18 | An array endpoint hands back the array and an object endpoint the object; the other kind raises `CompatibilityError`. | PROVIDER-S16 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_an_array_endpoint_hands_back_the_array`, `test_an_object_endpoint_hands_back_the_object`, `test_an_object_where_an_array_is_expected_is_a_compatibility_error`, `test_an_array_where_an_object_is_expected_is_a_compatibility_error` |
 | PROVIDER-T19 | The structure check asks for every expected field in any order: a missing field of an exchange, a symbol, a daily bar (`adjusted_close`) or a minute bar raises `CompatibilityError`, while a minute bar without `gmtoffset` passes; for fundamentals, a real payload passes, and a missing or misshapen section, a record set missing a column (naming the type) or the wrong number of sector values raises `CompatibilityError`; the order of fields doesn't matter. | PROVIDER-S17 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_the_structure_check_asks_for_every_expected_column_in_any_order` <br>`unit/fetch/eodhd/test_request_exchange_data.py`: `test_the_order_of_the_fields_does_not_matter`, `test_a_missing_field_is_a_compatibility_error` <br>`unit/fetch/eodhd/test_request_symbol_data.py`: `test_a_missing_field_is_a_compatibility_error` <br>`unit/fetch/eodhd/test_request_price_data.py`: `test_a_daily_payload_without_adjusted_close_is_a_compatibility_error`, `test_a_minute_payload_without_gmtoffset_is_accepted`, `test_a_minute_payload_without_a_required_field_is_a_compatibility_error` <br>`unit/fetch/eodhd/test_request_fundamental_data.py`: `test_a_real_payload_passes_the_checks`, `test_a_missing_or_misshapen_section_is_a_compatibility_error`, `test_a_record_set_missing_a_column_is_a_compatibility_error_naming_the_type`, `test_the_order_of_the_fields_does_not_matter`, `test_sector_and_industry_must_have_one_value_per_sector_column` |
@@ -232,7 +239,7 @@ symbol list holds four symbols, three of them on US venues.
 | REFDATA-T01 | Given the sample exchange list, then a daily pass keeps `USA Stocks`, `London Exchange` and `FOREX`, a minute pass `USA Stocks` and `FOREX`. | REFDATA-S01 | unit | Implemented | `unit/fetch/eodhd/test_request_exchange_data.py`: `test_only_the_exchanges_of_the_time_frame_are_kept` |
 | REFDATA-T02 | When a daily pass runs, then every kept exchange is stored and its list code returned. | REFDATA-S01, REFDATA-S03 | unit | Implemented | `unit/fetch/download/test_download_exchange_data.py`: `test_every_exchange_of_the_time_frame_is_stored_and_its_code_returned` |
 | REFDATA-T03 | Given a target exchange, then only it is kept; given a target that is not listed, then `NoDataError` naming it is raised and nothing is read or written. | REFDATA-S02 | unit | Implemented | `unit/fetch/download/test_download_exchange_data.py`: `test_only_the_target_exchange_is_kept_when_one_is_named`, `test_a_target_exchange_that_is_not_listed_raises_and_writes_nothing` |
-| REFDATA-T04 | Given an exchange list without any of the selected exchanges and no target, then `NoDataError` saying so is raised and nothing is written. | REFDATA-S02 | unit | Missing | — |
+| REFDATA-T04 | Given an exchange list without any of the selected exchanges and no target, then `NoDataError` saying so is raised and nothing is written. | REFDATA-S02 | unit | Implemented | `unit/fetch/download/test_download_exchange_data.py`: `test_a_list_without_any_selected_exchange_raises_and_writes_nothing` |
 | REFDATA-T05 | Given an exchange that is not stored, then it is inserted; given one that is, then it is updated, not inserted again. | REFDATA-S03 | unit | Implemented | `unit/fetch/write/test_write_exchange_data.py`: `test_a_new_exchange_is_inserted`, `test_a_stored_exchange_is_updated_so_it_is_not_duplicated` <br>`unit/fetch/download/test_download_exchange_data.py`: `test_an_exchange_already_stored_is_updated_rather_than_inserted_again` |
 | REFDATA-T06 | Given an exchange written twice with different values, then one record with the newer values is stored. | REFDATA-S03 | integration | Implemented | `integration/fetch/write/test_write_exchange_data.py`: `test_writing_an_exchange_twice_keeps_one_record_with_the_newer_values` |
 
@@ -245,7 +252,7 @@ symbol list holds four symbols, three of them on US venues.
 | REFDATA-T09 | Given an exchange without symbols, then it is skipped; given no symbols for any exchange, then `NoDataError` naming the exchanges is raised and nothing is read or written. | REFDATA-S05 | unit | Implemented | `unit/fetch/download/test_download_symbol_data.py`: `test_an_exchange_without_symbols_is_skipped`, `test_no_symbols_anywhere_raises_naming_the_exchanges_and_writes_nothing` |
 | REFDATA-T10 | A symbol is looked up under the writer's time frame and status; a new one is inserted; a stored one is updated, not inserted again. | REFDATA-S06 | unit | Implemented | `unit/fetch/write/test_write_symbol_data.py`: `test_the_symbol_is_looked_up_under_the_writer_s_time_frame_and_status`, `test_a_new_symbol_is_inserted`, `test_a_stored_symbol_is_updated_so_it_is_not_duplicated` <br>`unit/fetch/download/test_download_symbol_data.py`: `test_a_stored_symbol_is_updated_rather_than_inserted_again` |
 | REFDATA-T11 | Given a symbol written twice with different values, then one record with the newer values is stored. | REFDATA-S06 | integration | Implemented | `integration/fetch/write/test_write_symbol_data.py`: `test_writing_a_symbol_twice_keeps_one_record_with_the_newer_values` |
-| REFDATA-T12 | Given the same symbol in a daily and a minute pass, or as active and then as delisted, then a record for each is stored and the earlier one is kept. | REFDATA-S06 | integration | Missing | — |
+| REFDATA-T12 | Given the same symbol in a daily and a minute pass, or as active and then as delisted, then a record for each is stored and the earlier one is kept. | REFDATA-S06 | integration | Implemented | `integration/fetch/write/test_write_symbol_data.py`: `test_a_symbol_of_another_time_frame_or_status_gets_a_record_of_its_own` |
 | REFDATA-T13 | The returned symbols carry the list code their requests are built with, while their own exchange code stays the venue. | REFDATA-S07 | unit | Implemented | `unit/fetch/download/test_download_symbol_data.py`: `test_every_symbol_remembers_the_exchange_code_its_urls_are_built_with` |
 
 ### 4.3 Sector and industry
@@ -263,6 +270,9 @@ symbol list holds four symbols, three of them on US venues.
 Unit tests run `DownloadPriceData` and `WritePriceData` against `routed_api` and a `FakeDb` that
 answers the newest-bar lookup with a given timestamp. The tests of
 `test_download_price_data.py` pin "today" to 2025-09-25 15:30 UTC, so the windows are fixed.
+The integration tests of `test_series_across_runs.py` run a `Client` several times against the test
+database with `series_api`, whose "now" they move on between the runs, and compare the stored
+bars with the series the provider served.
 
 ### 5.1 What is requested
 
@@ -285,7 +295,8 @@ answers the newest-bar lookup with a given timestamp. The tests of
 | PRICES-T10 | Bars before 1970 are dropped with a warning naming their number and the symbol, the rest keep a fresh index and the caller's frame stays unfiltered; nothing is logged when none is dropped; if all are dropped, nothing is written. | PRICES-S05, PRICES-S07 | unit | Implemented | `unit/fetch/write/test_write_price_data.py`: `test_prices_from_before_1970_are_dropped_with_a_warning`, `test_nothing_is_inserted_if_every_price_is_from_before_1970` <br>`unit/fetch/download/test_download_price_data.py`: `test_a_symbol_whose_prices_are_all_from_before_1970_is_not_stored` <br>`unit/fetch/test_utils.py`: `test_records_from_before_1970_are_dropped_and_the_rest_get_a_fresh_index`, `test_dropping_records_is_logged_with_the_symbol_and_their_number`, `test_nothing_is_logged_when_no_record_is_from_before_1970`, `test_the_caller_s_records_are_not_filtered` |
 | PRICES-T11 | Given no bars from the provider, then "No data exists for symbol AAPL (NASDAQ, DAILY, ACTIVE)" is logged and nothing is written. | PRICES-S07 | unit | Implemented | `unit/fetch/download/test_download_price_data.py`: `test_no_prices_are_logged_and_nothing_is_stored` |
 | PRICES-T12 | Given a minute history whose third of five windows fails, then the error reaches the caller and none of the windows is written. | PRICES-S03, PRICES-S08 | unit | Missing | — |
-| PRICES-T13 | Given two incremental minute runs against the test database, then the stored series has no gap and no duplicate at the boundary between them. | PRICES-S02, PRICES-S06 | integration | Missing | — |
+| PRICES-T13 | Given a provider serving a fixed minute series that crosses a window boundary, when a minute pass runs on day *D* and another on *D* + 1 against the test database, then the stored bars equal the provider's series up to 00:00 UTC of *D* + 1, each once: no gap and no duplicate at the boundary between the runs or between windows. | PRICES-S02, PRICES-S03, PRICES-S06, PRICES-S09 | integration | Implemented | `integration/fetch/test_series_across_runs.py`: `test_two_incremental_minute_runs_store_the_series_without_gap_or_duplicate` |
+| PRICES-T14 | Given three symbols and a provider serving fixed daily and minute series, when one run is stopped after the first symbol, the next fails in the third window of the second symbol, and a third completes, then each symbol's stored daily and minute series equals the provider's. | PRICES-S09, RUNS-S05, RUNS-S08 | integration | Implemented | `integration/fetch/test_series_across_runs.py`: `test_runs_that_were_stopped_or_failed_leave_no_gap_once_a_run_completes` |
 
 ---
 
@@ -312,8 +323,8 @@ payload of AAPL, which holds two records per record set.
 | FUND-T06 | Amounts sent as strings are written as floats and dates as datetimes, with the codes added and a fresh index; `"n/a"`, an empty string or no value is written as NULL; the caller's records are unchanged. | FUND-S04 | unit | Implemented | `unit/fetch/write/test_write_fundamental_data.py`: `test_the_records_are_written_in_the_types_their_columns_store`, `test_an_amount_that_is_no_number_is_stored_as_null`, `test_the_caller_s_records_are_not_modified` |
 | FUND-T07 | A record without its designated timestamp is dropped; records with a designated timestamp before 1970 are dropped with a warning, while another date field keeps a date before 1970; if no record is left, the stored records are kept (nothing deleted or written). | FUND-S05 | unit | Implemented | `unit/fetch/write/test_write_fundamental_data.py`: `test_a_record_without_its_designated_timestamp_is_dropped`, `test_the_stored_records_are_kept_when_no_record_has_its_designated_timestamp`, `test_records_from_before_1970_are_dropped_with_a_warning`, `test_the_stored_records_are_kept_when_every_record_is_from_before_1970`, `test_a_date_column_other_than_the_designated_timestamp_keeps_a_date_from_before_1970` |
 | FUND-T08 | Given a record set with a field the table doesn't have, then `SchemaMismatchError` with the documented message is raised before anything is deleted or written. | FUND-S06 | unit | Implemented | `unit/fetch/write/test_write_fundamental_data.py`: `test_a_column_the_table_does_not_have_fails_before_the_stored_records_are_deleted` |
-| FUND-T09 | Given two record sets of which the second fails the structure check, then the first table is replaced, the second keeps its records, and the third is not processed. | FUND-S06 | unit | Missing | — |
-| FUND-T10 | Given a write that fails after the deletion, then `InsertError` is raised and the table holds no records of the symbol. | FUND-S07 | integration | Missing | — |
+| FUND-T09 | Given two record sets of which the second fails the structure check, then the first table is replaced, the second keeps its records, and the third is not processed. | FUND-S06 | unit | Implemented | `unit/fetch/write/test_write_fundamental_data.py`: `test_a_record_set_failing_the_check_keeps_its_records_and_ends_the_replacement` |
+| FUND-T10 | Given a write that fails after the deletion, then `InsertError` is raised and the table holds no records of the symbol. | FUND-S07 | integration | Implemented | `integration/fetch/write/test_write_fundamental_data.py`: `test_a_write_failing_after_the_deletion_leaves_the_symbol_without_records` |
 | FUND-T11 | Given the sample payload, then every fundamental table holds its two records, with the table's columns unchanged and amounts stored as floating-point numbers; written twice, the tables hold the same records. | FUND-S03, FUND-S04, FUND-S08 | integration | Implemented | `integration/fetch/write/test_write_fundamental_data.py`: `test_the_payload_fills_the_sector_and_every_fundamental_table`, `test_writing_the_fundamentals_again_replaces_them_rather_than_adding_to_them` |
 | FUND-T12 | Given the fundamentals of two symbols replaced right after each other, then both symbols' records are stored completely (the suspected WAL race, STORAGE section 1.7). | FUND-S03 | integration | Missing | — |
 
@@ -324,7 +335,8 @@ payload of AAPL, which holds two records per record set.
 Unit tests replace a `Fetcher`'s download objects (or its per-symbol step) with functions that
 succeed or raise as told, and disable the storage check unless it is under test. The tests of
 `Client.fetch` replace `Fetcher` with a `FakeFetcher` that records the passes. The integration
-test runs a daily pass for `USA Stocks` against the test database with the sample payloads.
+tests fetch `USA Stocks` against the test database with the sample payloads: a daily pass, the
+same pass again, and all four passes.
 
 ### 7.1 Passes
 
@@ -335,6 +347,7 @@ test runs a daily pass for `USA Stocks` against the test database with the sampl
 | RUNS-T03 | Given a daily pass for `USA Stocks` with the sample payloads, then its three symbols are requested and downloaded without failure, and the exchange, symbol, sector, price and fundamental tables hold the expected records. | RUNS-S03 | integration | Implemented | `integration/fetch/test_fetcher.py`: `test_a_daily_run_stores_every_symbol_of_the_exchange` |
 | RUNS-T04 | Given an account error in the first pass, then no later pass runs. | RUNS-S04, RUNS-S07 | unit | Implemented | `unit/test_client.py`: `test_an_account_error_ends_the_fetch_before_the_next_pass` |
 | RUNS-T05 | Given a `NoDataError` from the exchange list of a pass (a target exchange not listed for the time frame), then the fetch ends and no later pass runs. | RUNS-S04 | unit | Missing | — |
+| RUNS-T16 | Given a fetch without filters for `USA Stocks` with the sample payloads against the test database, then each of the four passes stores its symbols under its time frame and status, the daily bars land in the daily table and the minute bars in the minute table, the exchange is stored once, and the fundamentals of the NASDAQ and NYSE symbols are stored. | RUNS-S01, RUNS-S03 | integration | Implemented | `integration/test_client.py`: `test_a_fetch_without_filters_stores_what_each_of_the_four_passes_fetched` |
 
 ### 7.2 Failures
 
@@ -402,7 +415,7 @@ them back.
 | -- | --------- | -------- | ----- | ------ | -------------- |
 | CLIENT-T01 | `Client`, `Config`, `MarketHistoryDbError`, `SymbolStatus` and `TimeFrame` import from the package. | CLIENT-S01 | unit | Implemented | `unit/test_init.py`: `test_the_public_api_is_importable_from_the_package` |
 | CLIENT-T02 | After import, the package logger has exactly one handler, a `NullHandler`. | CLIENT-S02, CLIENT-S05 | unit | Implemented | `unit/test_init.py`: `test_the_package_only_adds_a_null_handler_and_leaves_the_rest_to_the_application` |
-| CLIENT-T03 | Importing the package in a fresh interpreter with no environment variables set reads none, opens no connection and creates no file. | CLIENT-S02 | unit | Missing | — |
+| CLIENT-T03 | Importing the package in a fresh interpreter with no environment variables set reads none, opens no connection and creates no file. | CLIENT-S02 | unit | Implemented | `unit/test_init.py`: `test_importing_the_package_reads_no_variable_connects_nowhere_and_writes_nothing` |
 | CLIENT-T04 | A given `Config` is used as it is, without reading the environment, and `read` is the database's own read interface; without a `Config`, the environment is read, and a missing variable raises `ConfigError`. | CLIENT-S03, CLIENT-S04 | unit | Implemented | `unit/test_client.py`: `test_an_explicit_config_is_used_as_is_and_the_environment_is_not_read`, `test_without_a_config_the_environment_is_read`, `test_without_a_config_a_missing_variable_is_a_config_error` |
 | CLIENT-T05 | `setup()` sets up the database the client's `Config` points to. | CLIENT-S04 | unit | Implemented | `unit/test_client.py`: `test_setup_sets_up_the_db_the_config_points_to` |
 | CLIENT-T06 | Through the public API only: set up, fetch a daily pass of `USA Stocks` from the sample payloads (3 symbols), read the bars of two symbols back, and read the newest bar. | CLIENT-S01, CLIENT-S04 | integration | Implemented | `integration/test_client.py`: `test_setup_fetch_and_read_through_the_public_api` |
@@ -412,7 +425,7 @@ them back.
 | ID | Test case | Verifies | Level | Status | Implemented by |
 | -- | --------- | -------- | ----- | ------ | -------------- |
 | CLIENT-T07 | Each error class has the parent the documented tree gives it. | CLIENT-S06 | unit | Implemented | `unit/test_errors.py`: `test_each_error_sits_where_the_documented_hierarchy_puts_it` |
-| CLIENT-T08 | `SchemaMismatchError` derives from `InsertError` (missing from the hierarchy test). | CLIENT-S06 | unit | Missing | — |
+| CLIENT-T08 | `SchemaMismatchError` derives from `InsertError`. | CLIENT-S06 | unit | Implemented | `unit/test_errors.py`: `test_each_error_sits_where_the_documented_hierarchy_puts_it` |
 | CLIENT-T09 | An error without a code renders as its message; with a code, " (Error Code: N)" is appended to the rendered text only; an `ApiError` offers its HTTP status and `retry_after`. | CLIENT-S07 | unit | Implemented | `unit/test_errors.py`: `test_an_error_without_a_code_renders_as_its_message`, `test_an_error_with_a_code_appends_it_to_the_rendered_message_only`, `test_an_api_error_exposes_the_http_status_and_the_retry_after` |
 | CLIENT-T10 | Failures of `requests` and of the database drivers reach the caller as the package's errors (covered per layer by PROVIDER-T11, T14 and STORAGE-T07, T19, T22, T28). | CLIENT-S08 | unit | Implemented | `unit/fetch/eodhd/test_request_data.py`: `test_a_host_that_stays_unreachable_ends_in_a_request_error`, `test_a_request_exception_no_retry_can_fix_is_a_request_error_at_once` <br>`unit/db/io/test_query.py`: `test_a_failing_statement_is_reported_as_a_db_error` <br>`unit/db/io/test_error.py`: `test_an_error_no_retry_can_fix_is_an_insert_error_at_once` |
 | CLIENT-T11 | A docstring and type check of the public API passes (e.g. ruff's docstring rules and a type checker). | CLIENT-S09 | static | Missing | — |
@@ -438,8 +451,10 @@ exit codes; it is mapped in the CLI chapter.
 ## 11 CLI: command line
 
 Unit tests call `cli.main([...])` in-process with the logger, the `.env` loading and the `Client`
-replaced: by a client whose `fetch` raises a given error, or by one that records its calls. No
-test runs the installed command (`5_test.md` 1.1, end-to-end tests).
+replaced: by a client whose `fetch` raises a given error, or by one that records its calls. The
+integration tests call it with the real logger and `Client`, against the test database and with
+`routed_api`. The `.env` loading is replaced there as well, since the repository's `.env` names
+the application's database. No test of the suite runs the installed command (section 1.1).
 
 ### 11.1 Commands
 
@@ -449,6 +464,7 @@ test runs the installed command (`5_test.md` 1.1, end-to-end tests).
 | CLI-T02 | An invalid choice names the valid ones; an invalid value and a missing command exit with code 2, which no error of the package uses. | CLI-S01, CLI-S05 | unit | Implemented | `unit/test_cli.py`: `test_an_invalid_choice_names_the_valid_ones`, `test_a_missing_command_is_a_usage_error`, `test_argparse_usage_errors_keep_an_exit_code_of_their_own` <br>`unit/test_errors.py`: `test_exit_code_2_stays_reserved_for_argparse` |
 | CLI-T03 | Given a `.env` file in the working directory of an installed copy, then its variables are (today: are not) loaded; variables already set are kept. | CLI-S02 | integration | Missing | — |
 | CLI-T04 | `setup` runs once the answer is "yes" or "Y"; an empty answer, "no", "n", "yess" or a closed standard input set up nothing; `markethistorydb setup` confirmed with "yes" exits with 0. | CLI-S04 | unit | Implemented | `unit/test_cli.py`: `test_setup_runs_once_the_user_confirms`, `test_setup_drops_nothing_unless_the_user_confirms`, `test_setup_command_runs_the_setup_once_confirmed` |
+| CLI-T08 | Given the test database and the sample payloads, when `setup`, answered with "yes", and `fetch --time-frame daily --exchange "USA Stocks"` run through `cli.main` in-process, then both exit with 0 and the exchange, its symbols and their daily bars are stored; given the exchange list answered with 401, then `fetch` exits with the code of `UnauthorizedError` and logs one line without traceback. | CLI-S01, CLI-S02, CLI-S04, CLI-S05, CLI-S06 | integration | Implemented | `integration/test_cli.py`: `test_setup_and_fetch_store_the_exchange_its_symbols_and_their_bars`, `test_a_refused_token_ends_fetch_with_the_auth_error_code` |
 
 ### 11.2 Exit codes and reporting
 
@@ -469,7 +485,7 @@ afterwards, and write the log file to a temporary directory.
 | -- | --------- | -------- | ----- | ------ | -------------- |
 | LOGGING-T01 | The logger writes to standard output and to `markethistorydb.log` in the given directory, in UTF-8, or in the working directory by default; terminal-only mode writes no file; starting it twice leaves two handlers; the level is set on the root logger. | LOGGING-S01 | unit | Implemented | `unit/utils/test_logger.py`: `test_start_logger_writes_to_stdout_and_to_a_log_file_in_the_given_dir`, `test_the_log_dir_defaults_to_the_working_directory`, `test_only_the_terminal_is_written_to_when_so_configured`, `test_starting_the_logger_twice_does_not_duplicate_handlers`, `test_the_level_is_applied_to_the_root_logger` |
 | LOGGING-T02 | The file rotates at 10 MiB with 5 backups; with small limits, no more than the configured backups are kept. | LOGGING-S01 | unit | Implemented | `unit/utils/test_logger.py`: `test_the_log_file_is_rotated_so_its_disk_use_is_capped`, `test_rotation_keeps_no_more_than_the_configured_backups` |
-| LOGGING-T03 | A line has the documented format, and the setup logs the working directory. | LOGGING-S02 | unit | Missing | — |
+| LOGGING-T03 | A line has the documented format, and the setup logs the working directory. | LOGGING-S02 | unit | Implemented | `unit/utils/test_logger.py`: `test_a_line_has_the_documented_format`, `test_the_setup_logs_the_working_directory` |
 | LOGGING-T04 | A `FutureWarning` ends up in the log file. | LOGGING-S03 | unit | Implemented | `unit/utils/test_logger.py`: `test_warnings_are_routed_into_the_log` |
 | LOGGING-T05 | The token is masked in a record's message, its arguments and its traceback, by every handler, in the file too; in query strings and printed dicts, at the start or end of a query, every occurrence on a line and on every line; text without a token, or with a similar parameter name, stays unchanged. | LOGGING-S04 | unit | Implemented | `unit/utils/test_logger.py`: `test_the_api_token_is_masked_in_the_message_its_args_and_the_traceback`, `test_every_handler_masks_the_token` <br>`unit/utils/test_redact.py`: `test_the_token_is_masked_wherever_it_appears`, `test_every_occurrence_on_a_line_is_masked`, `test_every_line_of_a_multi_line_text_is_masked`, `test_text_without_a_token_is_left_unchanged` |
 
@@ -487,15 +503,21 @@ afterwards, and write the log file to a temporary directory.
 
 ## 14 QUALITY: the test suite
 
-These test cases are carried out by the suite's own configuration rather than by test
-functions; "Implemented by" names the configuration.
+The test cases of the level *suite* are carried out by the suite's own configuration rather than
+by test functions; for them, "Implemented by" names the configuration. The rules of QUALITY-T05 to
+T09 were checked by hand when they were introduced (record on issue #22).
 
 | ID | Test case | Verifies | Level | Status | Implemented by |
 | -- | --------- | -------- | ----- | ------ | -------------- |
 | QUALITY-T01 | `pytest -m unit`, `-m integration` and `-m live` each select exactly the tests of their directory. | QUALITY-S01 | suite | Implemented | `pytest_collection_modifyitems` in `tests/unit/conftest.py`, `tests/integration/conftest.py`, `tests/live/conftest.py`; markers in `pyproject.toml` |
 | QUALITY-T02 | `uv run pytest -m unit --cov` passes only with 100 % line and branch coverage of `src/` and `.github/scripts/`. | QUALITY-S02 | suite | Implemented | `[tool.coverage.report] fail_under = 100` in `pyproject.toml` |
-| QUALITY-T03 | Given `QUESTDB_TEST_*` pointing at the application's QuestDB, then the run stops with exit code 3 before any test; without the variables and without Docker, or with the named instance unreachable, the integration tests are skipped. | QUALITY-S03 | suite | Missing | — |
-| QUALITY-T04 | Every integration test starts on empty tables. | QUALITY-S04 | suite | Implemented | fixture `fresh_db` in `tests/integration/conftest.py`, used by the integration tests |
+| QUALITY-T03 | Given `QUESTDB_TEST_*` and `QUESTDB_*` naming the same host and ports, then a run of integration tests stops with exit code 3 before any test; given a test database named by `QUESTDB_TEST_*` that doesn't answer within 2 s, then the integration tests are skipped with a message naming it. Both run as child pytest runs, against ports no database listens on. | QUALITY-S03 | unit | Implemented | `unit/integration_support/test_guard.py`: `test_a_test_instance_that_is_the_application_s_stops_the_run_with_exit_code_3`, `test_a_test_database_that_does_not_answer_skips_the_integration_tests` |
+| QUALITY-T04 | Every integration test starts on exactly the tables `setup` creates, all empty; a table `setup` doesn't create, left by an earlier test, is dropped first. | QUALITY-S04 | suite | Implemented | fixture `fresh_db` in `tests/integration/conftest.py`, used by the integration tests |
+| QUALITY-T05 | Given `pytest` without `-m`, then the unit and integration tests run and the live tests are deselected; given `-m live`, only the live tests run; given `tests/live` without `-m live`, no test runs and the exit code is 5. | QUALITY-S05 | suite | Implemented | `addopts` in `pyproject.toml` |
+| QUALITY-T06 | Given a test with an unregistered marker, a misspelt configuration key, or two parameter sets of one test with the same ID, then the run ends with an error before any test; given an `xfail` test that passes, then it fails; the closing report lists every test that did not pass. | QUALITY-S06 | suite | Implemented | `strict = true` and `-ra` in `pyproject.toml` |
+| QUALITY-T07 | Given a test that raises a warning, or whose fixture does, then it fails; given QuestDB's warning "Detected a burst of reconnections", then the test passes; a test that allows its own warning passes. | QUALITY-S07 | suite | Implemented | `filterwarnings` in `pyproject.toml`; the mark on `test_warnings_are_routed_into_the_log` |
+| QUALITY-T08 | Given a unit test running past 30 s, an integration test past 120 s or a live test past 300 s, fixtures included, then it is stopped, with output naming it and showing where it hung. | QUALITY-S08 | suite | Implemented | `timeout` in `pyproject.toml`; the collection hooks of `tests/integration/conftest.py` and `tests/live/conftest.py` |
+| QUALITY-T09 | Given a unit test that creates a socket or looks up a host name, or whose fixture creates a socket in its teardown, then it fails at that point with an error naming the call, e.g. "A test tried to use socket.socket."; given one that connects through psycopg, or writes through `Insert` to the QuestDB client, then it fails with "A unit test tried to connect to a database."; integration tests connect as before. | QUALITY-S09 | suite | Implemented | the fixtures `no_network` and `no_database_connection` of `tests/unit/conftest.py`; `-p no:socket` in `addopts` |
 
 ---
 

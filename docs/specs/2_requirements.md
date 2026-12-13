@@ -66,7 +66,7 @@ Every requirement of the project, implemented or not.
 | COR-2 | An interrupted write or delete (crash, kill, lost connection) shall not leave data permanently lost or a table missing. | Long runs do get interrupted. | Must | Partial: an interrupted delete is repaired, but only by the next delete from the same table |
 | COR-3 | The system shall not delete or overwrite stored data unless the user explicitly requests it. | One careless call must not wipe years of fetched data. | Must | Partial: the command line asks for confirmation; the library's setup always deletes everything |
 | COR-4 | Data read back shall equal the data written, in values, types and missing values. | Readers must be able to trust that storage changes nothing. | Must | Partial: updating a stored exchange, instrument or sector can fail if a value is missing; a daily bar without volume can't be stored; the types of prices read back depend on the bars found |
-| COR-5 | Time series assembled by several incremental or interrupted runs shall have no gaps and no duplicates compared with the provider's data. | Gaps and duplicates distort indicators and returns. | Must | Partial: incremental fetching exists; not verified across runs |
+| COR-5 | Time series assembled by several incremental or interrupted runs shall have no gaps and no duplicates compared with the provider's data. | Gaps and duplicates distort indicators and returns. | Must | Done |
 | COR-6 | The system shall refuse to store data whose structure no longer matches the expected structure, instead of changing the stored structure or storing it partly. | A silent provider change must not corrupt the database. | Must | Done |
 | COR-7 | The system shall check every provider response for the expected structure and data types before using it. | Malformed responses must fail loudly, not produce wrong records. | Must | Done |
 | COR-8 | Identifiers received from the provider shall not be able to change the meaning of a request built from them. | Provider data is not trusted to be safe in URLs. | Must | Done |
@@ -206,8 +206,8 @@ Every requirement of the project, implemented or not.
 | QA-2 | The unit tests shall execute every line and branch of the code. | Untested code is unknown code. | Must | Done |
 | QA-3 | Tests shall never run against a production database. | Integration tests delete data. | Must | Done |
 | QA-4 | Every change shall be checked automatically (lint, types, architecture rules, tests, build) before it is merged. | Keeps quality from depending on discipline alone. | Must | Partial: tests, build and audit block a merge; lint and types only report; architecture rules aren't checked |
-| QA-5 | The test suite shall enforce its own rules automatically: unknown markers, new warnings, hanging tests and unit tests using the network fail the run. | Conventions decay unless enforced. | Must | Open |
-| QA-6 | Running the default test suite shall cost nothing: no paid provider requests. | Contributors clone and run the tests. | Must | Open |
+| QA-5 | The test suite shall enforce its own rules automatically: unknown markers, new warnings, hanging tests and unit tests using the network fail the run. | Conventions decay unless enforced. | Must | Done |
+| QA-6 | Running the default test suite shall cost nothing: no paid provider requests. | Contributors clone and run the tests. | Must | Done |
 | QA-7 | Integration tests shall run reproducibly on any machine and in CI without manual database setup. | A hand-configured test database can't be reproduced. | Must | Done |
 | QA-8 | Secrets (API tokens, database password) shall never appear in logs, error messages or other output, in any encoding. | Logs and errors get shared. | Must | Partial: the token is masked in its plain form only |
 | QA-9 | Secrets shall not appear in the printed form of configuration objects. | Configuration objects end up in logs and tracebacks. | Must | Done |

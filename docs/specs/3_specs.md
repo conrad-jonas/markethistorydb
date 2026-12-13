@@ -33,7 +33,7 @@ The behaviour implemented today, one chapter per capability. Planned changes are
 | 10 | CLI | commands `setup` and `fetch`, confirmation prompt, exit codes, `.env` loading |
 | 11 | LOGGING | log file, rotation, token redaction |
 | 12 | PACKAGING | installable package, console script, `python -m` |
-| 13 | QUALITY | the test suite: levels, coverage gate, protection of the application's database |
+| 13 | QUALITY | the test suite: levels, coverage gate, protection of the application's database, the rules the suite enforces |
 | 14 | CI | continuous integration: the protected repository, the checks of every change, the nightly checks, the integration database |
 
 ---
@@ -57,6 +57,7 @@ The behaviour implemented today, one chapter per capability. Planned changes are
 | STORAGE-S06 | **Fundamentals:** eight tables, one per statement (earnings, balance sheet, cash flow, income statement) and period type (quarterly, annual). A record is keyed by symbol code, exchange code and one date: the report date for quarterly earnings, the period end for annual earnings, the filing date for the other six tables. Its other columns hold the provider's fields under snake_case names. Writing a record whose key is stored already replaces the stored record. | MKT-7, BT-8 |
 | STORAGE-S07 | **Reference data:** `exchange` holds one record per exchange code, `symbol` one record per symbol code, exchange code, time frame and listing status, and `sector` one record per symbol code and exchange code. The database does not enforce these keys; the writers keep them unique (REFDATA). A write to these tables is visible to the very next read. | MKT-8 |
 | STORAGE-S08 | A record whose designated timestamp lies before 1970-01-01 cannot be stored: a write containing one fails at once with `InsertError`, without retrying. | COR-9 |
+| STORAGE-S22 | **Round trip of bars:** bars written to the daily or minute table and read back with `Read.ohlcv` (ACCESS-S04) equal the written frame, once both are indexed by symbol code and timestamp and sorted. They have the same values; the codes come back as strings, prices and the minute volume as `float64`, the daily volume as `int64`, and timestamps as naive datetimes at microsecond resolution (`datetime64[us]`, the resolution QuestDB stores), in UTC (COR-10); a missing price or minute volume comes back as NaN. The types and the NaN hold only if each venue read has, for every column, at least one bar with a value. Otherwise columns come back as `object`. This isn't intended: `Read` leaves the types to pandas, which derives them from the rows it gets. `code-hygiene` fixes it by converting every price read to fixed types (known gap: ACCESS, section 7.4). The order of the rows read back is not specified (`query-layer` defines one). | COR-4 |
 
 ### 1.3 Writing
 
@@ -237,6 +238,7 @@ of the symbol follow (chapter FUND).
 | PRICES-S06 | The remaining bars are written to the table of the pass's time frame in one batch (STORAGE-S09). A bar whose timestamp, exchange code and symbol code are stored already replaces the stored bar (STORAGE-S04, S05), so repeating a run stores nothing twice. | MKT-4, MKT-5, MKT-6, COR-5 |
 | PRICES-S07 | **No new bars:** if the provider has no bars for the requested period, or the minute data is already up to date, the log says "No data exists for symbol AAPL (NASDAQ, DAILY, ACTIVE)" and nothing is written. If every bar is from before 1970, only the warning of PRICES-S05 is logged and nothing is written. | ING-6 |
 | PRICES-S08 | **Errors:** a failed or malformed request (`FetchError`), a failed lookup of the newest bar (`QueryError`) and a failed write (`InsertError`) end the symbol's price download and are handled by the run (chapter RUNS). For minute bars, a failure in any window means that none of the symbol's windows is written. | ING-4 |
+| PRICES-S09 | **Series across runs:** the bars stored for a symbol by several runs hold each bar of the provider's series up to the end of the period last requested for it, exactly once: no gap and no duplicate at the boundaries between runs or between the windows of a run. This holds for runs that are incremental (PRICES-S01, S02), ended between symbols (RUNS-S07, S08) or failed in one of the symbol's minute windows (PRICES-S08), as long as the provider doesn't change bars it has delivered (COR-12, `price-corrections`). | COR-5 |
 
 ### 4.3 Known gaps
 
@@ -252,7 +254,6 @@ of the symbol follow (chapter FUND).
 | Possible: a reused ticker, i.e. a delisted and an active symbol with the same code on the same venue, would share one price series, and the delisted pass would start after the active symbol's newest bar (not verified against eodhd's lists) | COR-1, PRV-9 | `listings-and-universe` (instrument identity) |
 | The log says "No data exists" also for a symbol that is merely up to date | ING-6 | `code-hygiene` |
 | A daily bar without volume can't be stored: the frame's volume becomes floating-point, the write fails with `SchemaMismatchError` (FLOAT to LONG), and the symbol's new bars are lost for that run. Found on 2026-10-22 against the test database; eodhd sent no such bar among the 63,214 of 7 instruments checked on 2026-10-24. | COR-4 | `code-hygiene` |
-| Not verified: two incremental minute runs leave no gap and no duplicate at the boundary | COR-5 | `test-suite-hardening` |
 
 ---
 
@@ -507,7 +508,7 @@ look up stored records (REFDATA, PRICES).
 | -- | ------------- | --------- |
 | PACKAGING-S01 | The project is the Python package `markethistorydb`, version 0.1.0, for Python 3.12 and later, built with `uv_build` from `src/`. Its runtime dependencies are pandas, psycopg (binary), python-dotenv, questdb and requests. | DIST-1, DIST-5 |
 | PACKAGING-S02 | Installing it provides the command `markethistorydb` (entry point `markethistorydb.cli:main`). `python -m markethistorydb` runs the same command line and exits with its code. | DIST-1 |
-| PACKAGING-S03 | `uv sync` installs it for development, together with the development tools: pytest with the plugin pytest-cov, testcontainers, ruff and pyright. The dependency audit's tool, pip-audit, is in a group of its own, `audit`. `pip install .` installs it as a package. The README says so. | DIST-1, DIST-6 |
+| PACKAGING-S03 | `uv sync` installs it for development, together with the development tools: pytest with the plugins pytest-cov, pytest-timeout and pytest-socket, testcontainers, ruff and pyright. The dependency audit's tool, pip-audit, is in a group of its own, `audit`. `pip install .` installs it as a package. The README says so. | DIST-1, DIST-6 |
 | PACKAGING-S04 | `uv.lock` is tracked in git; the version ranges of `pyproject.toml` stay as they are for library users. | QA-4, QA-7 |
 
 ### 12.2 Known gaps
@@ -537,7 +538,12 @@ it guarantees.
 | QUALITY-S01 | The tests are split into three levels by directory: `unit` (provider and database faked), `integration` (a real QuestDB) and `live` (the real eodhd.com). Each directory marks its tests with the level's marker, the markers are registered, and `-m` selects a level. | QA-1 |
 | QUALITY-S02 | The unit tests run with branch coverage of `src/` and `.github/scripts/`; with `--cov`, the run fails below 100 % line and branch coverage. Excluded are only `if __name__ == "__main__":` blocks and abstract methods. | QA-2 |
 | QUALITY-S03 | Integration tests run against the QuestDB named by `QUESTDB_TEST_HOST`, `QUESTDB_TEST_PG_PORT` and `QUESTDB_TEST_HTTP_PORT` (environment or `.env`) if all three are set, and against the container of CI-S11 otherwise. If neither is possible (not all three set and no Docker), they are skipped with a message naming both ways; if the named instance can't be reached within 2 s, with a message naming it. If the named instance has the host and a port of the application's QuestDB (`QUESTDB_*`), the whole run stops with exit code 3 before any test. | QA-3, QA-7 |
-| QUALITY-S04 | Every integration test starts on empty tables, which it sets up itself; the instance is the container of CI-S11 or the one named by the override. | QA-7 |
+| QUALITY-S04 | Every integration test starts on exactly the tables `setup` creates, all empty, which it sets up itself: tables `setup` doesn't create, such as the copy left by an interrupted deletion (STORAGE-S20), are dropped first. The instance is the container of CI-S11 or the one named by the override. | QA-7 |
+| QUALITY-S05 | **Live tests opt-in:** `pytest` without `-m` runs the unit and integration tests and leaves the live tests out; they run only when `-m` selects them, e.g. `-m live`. A run that names only live test files without such a `-m` runs no test and ends with exit code 5. | QA-6 |
+| QUALITY-S06 | **Strict collection:** an unknown marker, an unknown configuration key or two parameter sets of one test with the same ID end the run with an error before any test runs; an `xfail` test that passes fails. The closing report lists every test that did not pass, with its reason. | QA-5 |
+| QUALITY-S07 | **Warnings:** a warning raised during a test, or during the setup or teardown of its fixtures, fails it. The configuration names each exception with the warning's class, a pattern of its message and the feature that removes it. Today it holds one: QuestDB's `UserWarning` "Detected a burst of reconnections", until `connection-reuse`. A test that raises a warning on purpose allows it itself. | QA-5 |
+| QUALITY-S08 | **Time limit:** a test that runs longer than its level's limit, its fixtures included, is stopped, and the output names the test and shows where it hung. The limits are 30 s for unit tests, 120 s for integration tests (the first one also starts the container of CI-S11) and 300 s for live tests. On Linux the test counts as failed and the run goes on; on Windows, where only the whole process can be ended, the run stops there with a non-zero exit code. A test that needs longer declares its own limit, with the reason. | QA-5 |
+| QUALITY-S09 | **No network in unit tests:** a unit test that creates a network socket, looks up a host name, or opens one of the package's database connections (psycopg's, and the QuestDB sender of `Insert`), in the test or in the setup or teardown of its fixtures, fails at that point, with an error saying so; integration and live tests may connect. Fixtures shared beyond one test and processes a test starts are not covered. | QA-5 |
 
 ### 13.2 Known gaps
 
@@ -546,8 +552,6 @@ it guarantees.
 | ruff isn't configured or enforced | QA-4, QA-14 | `code-hygiene` |
 | No import rules are checked | QA-4 | `target-architecture` |
 | The code isn't checked for common security mistakes | QA-11 | `secret-redaction-hardening` |
-| Unknown markers, new warnings, hanging tests and unit tests that use the network don't fail the run | QA-5 | `test-suite-hardening` |
-| Live tests run by default and spend the account's calls | QA-6 | `test-suite-hardening` |
 | Test doubles aren't checked against the interfaces they replace | QA-12 | `testable-core` |
 | No performance baseline: a regression in requests, statements or run time goes unnoticed | QA-13 | `data-integrity-checks` |
 | No performance targets, and no mutation testing | QA-13, QA-15 | `release-1-0` |
