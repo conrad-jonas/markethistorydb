@@ -184,10 +184,10 @@ the fundamental tables.
 - **ISIN:** `StatementsSymbol.UPDATE_SYMBOL` sets `isin` as well, and `Update.symbol` binds it.
   An update writes the provider's current values. If the provider stops sending an ISIN, the
   stored one becomes NULL, as the name, country, currency and type would.
-- **Effect of the error class** (decided on 2026-10-24): a failed update is still isolated per
-  symbol, since `InsertError` and `QueryError` are both `DbError`s (RUNS-S05). If it ends the
-  run, e.g. the update of an exchange at the start of a pass, the command line exits with 5
-  (`InsertError`) instead of 8 (`QueryError`, CLI-S05).
+- **Effect of the error class** (decided on 2026-10-24): a failed update of a sector still fails
+  only its symbol, since `InsertError` and `QueryError` are both `DbError`s (RUNS-S05). A failed
+  update of an exchange or of a symbol's record still ends the run; the command line then exits
+  with 5 (`InsertError`) instead of 8 (`QueryError`, CLI-S05).
 
 ## 5 Daily volume and the types of price reads
 

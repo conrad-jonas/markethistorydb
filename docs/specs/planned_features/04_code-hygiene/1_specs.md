@@ -17,7 +17,7 @@ The code carries leftovers that make it harder to read and to trust:
 
 Seven small defects are known as well:
 
-- an update stores "not a number" instead of NULL;
+- a stored exchange, symbol or sector can't be updated with a missing value;
 - a changed ISIN is never stored;
 - a daily bar without volume can't be stored;
 - the types of a price read depend on the bars it finds;
@@ -51,7 +51,7 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
   fundamental tables), the `DUMMY_*` constants and the `*TableType` aliases;
   `TABLES_NAMES_EXCHANGE` renamed to `TABLE_NAMES_EXCHANGE`;
 - small fixes:
-  - updates convert values as inserts do (NULL instead of NaN) and report a failure as
+  - updates convert values as inserts do (a missing value to NULL) and report a failure as
     `InsertError`;
   - the symbol update stores the ISIN;
   - the daily volume is floating-point, so a bar without volume is stored;
@@ -127,7 +127,7 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 | Requirement | Before | After |
 | ----------- | ------ | ----- |
 | COR-3 | Partial | Partial: the command line asks for confirmation; the library's setup always deletes everything (`library-contract`); a deletion request for a table other than a fundamental one is refused |
-| COR-4 | Partial | Done: verified for bars (STORAGE-S22), reference records and fundamentals; updates store NULL, a daily bar without volume is stored, and price reads return the same types whatever bars they find |
+| COR-4 | Partial | Done: verified for bars (STORAGE-S22), reference records and fundamentals; updates store a missing value as NULL, a daily bar without volume is stored, and price reads return the same types whatever bars they find |
 | COR-12 | Open | Partial: corrections to reference data, the ISIN now included, and to fundamentals reach the stored data on every run; past bars are never requested again (`price-corrections`); no configurable time |
 | ING-6 | Partial | Partial: the log tells a symbol without data from an up-to-date one; the run summary still counts an up-to-date symbol as downloaded (`library-contract`) |
 | OPS-2 | Open | Partial: the provider connections are reused within a fetch; the database connections are still opened per statement and per ingestion call (`connection-reuse`) |
@@ -138,7 +138,7 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 
 | `3_specs.md` | Gap |
 | ------------ | --- |
-| 1.7 STORAGE | An update stores "not a number" instead of NULL (STORAGE-S11) |
+| 1.7 STORAGE | A stored exchange, symbol or sector can't be updated with a missing value … (STORAGE-S11) |
 | 1.7 STORAGE | A deletion request for an unknown table is ignored silently (STORAGE-S19) |
 | 2.6 PROVIDER | A new HTTP connection per request (no shared session) |
 | 3.4 REFDATA | A changed ISIN is never stored: the symbol update leaves it at its first value (STORAGE-S11) |
