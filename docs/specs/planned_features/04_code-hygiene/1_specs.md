@@ -17,7 +17,7 @@ The code carries leftovers that make it harder to read and to trust:
 
 Seven small defects are known as well:
 
-- a stored exchange, symbol or sector can't be updated with a missing value;
+- a stored exchange, symbol or sector can't be updated with a missing value held as NaN;
 - a changed ISIN is never stored;
 - a daily bar without volume can't be stored;
 - the types of a price read depend on the bars it finds;

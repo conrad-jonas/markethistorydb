@@ -87,7 +87,7 @@ behaviour that stays as it is. M0 is the safety net for the refactorings of M2
 | ----------- | ------ | ----- |
 | QA-5 | Open | Done |
 | QA-6 | Open | Done |
-| COR-4 | Partial | Partial: verified for bars (STORAGE-S22), reference records and fundamentals; a stored exchange, symbol or sector can't be updated with a missing value, a daily bar without volume can't be stored, and the types of a price read depend on the bars it finds (`code-hygiene`) |
+| COR-4 | Partial | Partial: verified for bars (STORAGE-S22), reference records and fundamentals; a stored exchange, symbol or sector can't be updated with a missing value held as NaN, a daily bar without volume can't be stored, and the types of a price read depend on the bars it finds (`code-hygiene`) |
 | COR-5 | Partial | Done |
 
 ## Known gaps closed
