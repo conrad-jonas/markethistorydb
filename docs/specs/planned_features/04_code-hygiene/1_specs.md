@@ -2,9 +2,8 @@
 
 State: Ready · Milestone: M0, fourth feature · Kind: change (STORAGE, PROVIDER, PRICES, FUND,
 ACCESS, QUALITY, CI) · Requirements: COR-4, COR-12, OPS-2, QA-14 · Depends on:
-`continuous-integration`; builds on the text of `test-suite-hardening` (STORAGE-S22, T36) and
-`data-integrity-checks` (STORAGE-S19) · Decisions: taken on 2026-10-24 and 2026-12-12
-(`2_design.md`, section 11)
+`continuous-integration`; builds on the text of `data-integrity-checks` (STORAGE-S19) ·
+Decisions: taken on 2026-10-24 and 2026-12-12 (`2_design.md`, section 11)
 
 ## Why
 
@@ -143,6 +142,6 @@ Checked on 2026-10-24 while this feature was written (`2_design.md`, sections 5 
 | 2.6 PROVIDER | A new HTTP connection per request (no shared session) |
 | 3.4 REFDATA | A changed ISIN is never stored: the symbol update leaves it at its first value (STORAGE-S11) |
 | 4.3 PRICES | The log says "No data exists" also for a symbol that is merely up to date |
-| 4.3 PRICES | A daily bar without volume can't be stored … (added by `test-suite-hardening`) |
-| 7.4 ACCESS | The types of a price read depend on the bars it finds … (added by `test-suite-hardening`) |
+| 4.3 PRICES | A daily bar without volume can't be stored … |
+| 7.4 ACCESS | The types of a price read depend on the bars it finds … |
 | 13.2 QUALITY | ruff isn't configured or enforced |

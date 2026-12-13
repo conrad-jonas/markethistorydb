@@ -68,10 +68,10 @@
   `"spec(*ids): the test cases of docs/specs this test carries out"`.
 - **Migration:** a one-off script, not kept, inserts the decorators from "Implemented by" in
   `5_test.md` as it stands once the five earlier features are merged. It puts each decorator above
-  the function's other decorators, and adds `import pytest` where a module lacks it (13 modules
+  the function's other decorators, and adds `import pytest` where a module lacks it (14 modules
   today). Tried on 2026-10-27 on a copy of `tests/`: the only 7 functions left without a marker
   were the tests of unused code that `code-hygiene` removes along with that code (`5_test.md` 2.7).
-  10 functions carry two or three IDs; the longest decorator has 60 characters.
+  11 functions carry two or three IDs; the longest decorator has 60 characters.
 - **README:** the section "Tests" says that each test names its test cases with
   `@pytest.mark.spec`, and that `uv run python scripts/trace.py` regenerates
   `docs/specs/7_traceability.md` after a change to the tests or to `docs/specs/`.
@@ -97,14 +97,14 @@ Lists are sorted by document order, IDs within a cell by number.
 
 - **Output of `--check`:** in the terminal, or in the log of the CI job *trace*, one line per
   error, `FAIL <file> <ID or test>: <message>`, then a count. The count line also gives the gaps
-  listed (e.g. "20 Missing test cases"), which aren't errors:
+  listed (e.g. "8 Missing test cases"), which aren't errors:
 
   ```
   FAIL docs/specs/5_test.md STORAGE-T10: verifies STORAGE-S99, which is defined nowhere
   FAIL docs/specs/2_requirements.md QA-8: Status is Done, the known gaps give Partial
   FAIL tests/unit/test_cli.py::test_x: no spec marker
   FAIL docs/specs/7_traceability.md: stale; run uv run python scripts/trace.py
-  4 errors (listed, not errors: 20 Missing test cases, 83 requirements without an implemented item)
+  4 errors (listed, not errors: 8 Missing test cases, 87 requirements without an implemented item)
   ```
 
 - **Statuses of test cases:** only those of level unit, integration or live are compared with
@@ -126,9 +126,9 @@ feature's own items enter the global files at its merge (issue 3).
 
 - **`2_requirements.md`:** the intro's bullets on the status become the rule of
   `1_constitution.md` 6.2, with `7_traceability.md` named for the items and gaps behind each
-  status. The Status cells with a note (41 today) keep the status alone. Each note is stated
+  status. The Status cells with a note (40 today) keep the status alone. Each note is stated
   elsewhere:
-  - the Partial ones (37 today) in the known gaps citing them;
+  - the Partial ones (36 today) in the known gaps citing them;
   - MKT-6 ("one-minute bars") in PROVIDER-S06;
   - COR-9 ("reported in the log only") in PRICES-S05 and the gap row of COR-14;
   - COR-11 in its gap row;
@@ -182,7 +182,7 @@ feature's own items enter the global files at its merge (issue 3).
 | Links from the tests | `@pytest.mark.spec(<test case IDs>)` on each test function, read with `ast`; any other form is an error | also a module-level `pytestmark` for a file of one test case (17 of 56 files); markers read through pytest's collection | decided on 2026-10-27: the link sits on the function it describes, and reading it needs no import and no environment. Markers generated from "Implemented by" on a copy of `tests/` read back unchanged for all 354 functions, in 125 ms (2026-10-27). |
 | "Implemented by" | leaves `5_test.md` and the `3_test.md` files; `7_traceability.md` lists the marked tests; a test case of level static, suite or ci names its carrier in its text | `# spec:` comments in the configuration and the workflows; the column kept for static, suite and ci only; the column kept everywhere and checked | decided on 2026-10-27: each link once. 22 test cases have no test function to mark, and their carriers rarely change. |
 | Status cells of `2_requirements.md` | the status alone, checked against the known gaps | the column only in `7_traceability.md`; cells written by the script | decided on 2026-10-27: readable where the requirement stands; the notes repeated the known gaps |
-| `7_traceability.md` and `--check` | tracked in git; errors fail, gaps are listed; a required job *trace* | not tracked, shown as the summary of a CI job; also failing on gaps added since `main` | decided on 2026-10-27: a pull request's diff shows what it does to the links. Missing test cases and Open requirements are states, not errors: 21 and 83 today. |
+| `7_traceability.md` and `--check` | tracked in git; errors fail, gaps are listed; a required job *trace* | not tracked, shown as the summary of a CI job; also failing on gaps added since `main` | decided on 2026-10-27: a pull request's diff shows what it does to the links. Missing test cases and Open requirements are states, not errors: 21 and 83 at the time. |
 | Features and their order | the feature table of `6_roadmap.md`; folders found by name, their numbers checked | the folder numbers, with only the names of unwritten features from the roadmap; a list in the script | decided on 2026-10-27: the roadmap holds the order (`1_constitution.md` 6.3), and a typo in a gap row's feature fails |
 | Capability of the IDs | QUALITY | a new capability TRACE | decided on 2026-10-27: QUALITY holds the rules of the suite and the lint already |
 | Dependencies of the script | the standard library | a Markdown parser, e.g. markdown-it-py | every table row is one line, so regular expressions suffice, and the script runs without the environment |
