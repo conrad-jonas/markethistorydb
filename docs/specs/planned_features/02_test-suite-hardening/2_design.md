@@ -205,8 +205,9 @@ on exactly the 13 tables `setup` creates, all empty (QUALITY-T04).
 
 `tests/integration/db/io/test_round_trip.py`. The builders give daily bars of two symbols on each
 of two venues over three days with a missing `open`, and minute bars with a missing price and a
-missing volume, their timestamps converted from Unix seconds as `WritePriceData` does
-(`datetime64[s]`). Each symbol's bars go through `insert.ohlcv`; after the WAL has applied them,
+missing volume. The minute timestamps have second resolution (`datetime64[s]`), as `WritePriceData`
+hands them over; the builder sets it directly, since the conversion from Unix seconds is checked
+by PRICES-T09. Each symbol's bars go through `insert.ohlcv`; after the WAL has applied them,
 `read.ohlcv` reads all back. The frames are compared with `pandas.testing.assert_frame_equal`,
 dtypes included, after indexing and sorting both, with the written timestamps cast to
 `datetime64[us]` (STORAGE-S22 states the resolution). The comparison is exact
