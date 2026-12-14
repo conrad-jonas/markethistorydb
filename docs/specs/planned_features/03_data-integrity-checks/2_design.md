@@ -221,7 +221,7 @@ The step "Summary" of the nightly job *live* (`4_design.md` 16.4) pipes the Mark
 ### 5.1 The measured fetch
 
 - `tests/integration/performance/test_baseline.py` builds a `Client` on the test database with
-  `FakeSeriesApi` (`test-suite-hardening`). A route override answers the symbol list of `USA
+  `FakeSeriesApi` (`tests/fakes.py`). A route override answers the symbol list of `USA
   Stocks` with 10 symbols on `NASDAQ`. The fake serves each of them fixed daily and minute
   series and the sample fundamentals.
 - **Run 1:** `fetch(symbol_status=ACTIVE, exchange="USA Stocks")` with "now" pinned to day *D*.
@@ -279,12 +279,12 @@ The step "Summary" of the nightly job *live* (`4_design.md` 16.4) pipes the Mark
 - **Times and memory are never checked.** They depend on the machine and vary between runs
   on the same machine, so any threshold would make the test flaky. They show the trend on one
   machine, and an order of magnitude elsewhere.
-- **Run time of the test itself:** almost 4 min locally and about 1 min in the *integration* job
-  of every pull request, whose 82 tests take 32 to 38 s today. This is estimated (2026-12-13) from
-  RUNS-T16, which replaces the fundamentals of 2 symbols in 4 passes and takes 45 s locally; the
-  baseline replaces those of 10 symbols in 4 passes, and the job runs the suite about four times as
-  fast. That is past the limit of 120 s per integration test, so the test declares a limit of its
-  own, with the reason (QUALITY-S08).
+- **Run time of the test itself:** almost 4 min locally and a bit more than 1 min in the
+  *integration* job of every pull request, whose 85 tests took 49 s on 2026-12-13. This is
+  estimated from RUNS-T16, which replaces the fundamentals of 2 symbols in 4 passes and takes 45 s
+  locally; the baseline replaces those of 10 symbols in 4 passes, and the job runs the tests three
+  to four times as fast. Locally, that is past the limit of 120 s per integration test, so the test
+  declares a limit of its own, with the reason (QUALITY-S08).
 
 ## 6 Not done
 
@@ -320,11 +320,11 @@ The step "Summary" of the nightly job *live* (`4_design.md` 16.4) pipes the Mark
 | 3 | The live checks of value semantics; the live summary in the job log | PROVIDER-S23, T26, T27; CI-S09, T11 |
 | 4 | The performance baseline: spies, `baseline.json`, the summary hook; the merge into the global files | QUALITY-S10, T10 |
 
-Issue 4 needs `FakeSeriesApi` from `test-suite-hardening`; issues 1 and 2 need only the test
-database, and issue 3 the demo token. CI-T11's manual run of `nightly.yml` follows the merge of
-issue 3, on `main`, with the token of the environment `nightly` (CI-S02). While eodhd.com refuses
-that token, the run checks the half "with the account refused"; the half "with the account
-usable" needs a token that eodhd.com accepts, and until one is set, the record says so.
+Issues 1, 2 and 4 need the test database, and issue 3 the demo token. CI-T11's manual run of
+`nightly.yml` follows the merge of issue 3, on `main`, with the token of the environment `nightly`
+(CI-S02). While eodhd.com refuses that token, the run checks the half "with the account refused";
+the half "with the account usable" needs a token that eodhd.com accepts, and until one is set, the
+record says so.
 
 ## 9 Open questions
 

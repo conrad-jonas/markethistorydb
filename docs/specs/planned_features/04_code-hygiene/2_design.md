@@ -416,8 +416,7 @@ Client.fetch
 
 - **Order:** issues 1 to 5 are independent of each other. Issue 6 comes last, so that the
   reformatting commit runs once all other changes are in.
-- **Earlier features:** issue 1 builds on STORAGE-S19 as `data-integrity-checks` leaves it, and
-  issue 3 on STORAGE-T36 of `test-suite-hardening`.
+- **Earlier features:** issue 1 builds on STORAGE-S19 as `data-integrity-checks` leaves it.
 
 ## 13 Open questions
 

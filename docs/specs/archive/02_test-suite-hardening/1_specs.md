@@ -1,6 +1,6 @@
 # test-suite-hardening: specification changes
 
-State: In progress · Milestone: M0, second feature · Kind: change (QUALITY; test cases of
+State: Merged (2026-12-14) · Milestone: M0, second feature · Kind: change (QUALITY; test cases of
 most chapters) · Requirements: QA-5, QA-6, COR-5 · Depends on: `continuous-integration` ·
 Decisions: taken on 2026-10-22, 2026-10-23, 2026-12-05 and 2026-12-12 (`2_design.md`, section 6)
 

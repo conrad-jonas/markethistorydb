@@ -36,8 +36,9 @@ exists already: new ones for COR-4 and COR-5, for the four passes and for the co
 
 ## Missing test cases of `5_test.md` filled
 
-Their text stays, except for PRICES-T13 and QUALITY-T03 (MODIFIED above). On merge, each becomes
-Implemented with the tests named here.
+Their text stays, except for PRICES-T13 and QUALITY-T03 (MODIFIED above) and for CLIENT-T08,
+which loses its note "(missing from the hierarchy test)". On merge, each becomes Implemented with
+the tests named here.
 
 | Test case | Level | Implemented by (planned) |
 | --------- | ----- | ------------------------ |
@@ -65,11 +66,14 @@ The other 8 Missing test cases are left to the features named in `1_specs.md`, S
 | `unit/db/io/test_read.py`: `test_a_duplicated_unique_key_is_a_query_error_naming_the_record` | ACCESS-T03 | explicit IDs for its two parameter sets (QUALITY-S06) |
 | the tests that build symbols, exchanges, bars or balance sheets themselves (`2_design.md` 3.1) | several | use the builders |
 
-## Changes to `5_test.md` section 1 on merge
+## Changes to `5_test.md` besides its test cases on merge
 
-- 1.1: `uv run pytest` runs the unit and integration tests, `-m live` the live tests; the time
-  limits, and the sockets and database connections blocked in unit tests; the new counts. "No end-to-end tests yet" names CLI-T08 and
-  RUNS-T16 as the closest; the nightly end-to-end level stays planned, in `ingestion-efficiency`.
+- 1.1: `uv run pytest` runs the unit and integration tests, `-m live` the live tests; the rules of
+  the suite; the new counts. "No end-to-end tests yet" names CLI-T08 and RUNS-T16 as the closest;
+  the nightly end-to-end level stays planned, in `ingestion-efficiency`.
 - 1.2: rows for `tests/support/builders.py`, `FakeSeriesApi`, `FakeDb.calls` and
   `RecordingQuery(fail_at=…)`; the row of `tests/conftest.py` names the fixture `series_api`, that
   of `tests/unit/conftest.py` the fixtures `no_network` and `no_database_connection`.
+- 5, 7 and 11: the intros of PRICES, RUNS and CLI name the new integration tests.
+- 14: the intro of QUALITY limits its sentence on "Implemented by" to the level *suite*, since
+  QUALITY-T03 has tests now, and says that the rules of QUALITY-T05 to T09 were checked by hand.

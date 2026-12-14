@@ -278,14 +278,23 @@ must not reach the application's database, since `setup` drops every table:
   (CLI-S02), so it would find the repository's `.env`, which points to the application's
   database. It doesn't override variables that are already set, but it would add every
   variable the test forgot to set;
+- before any command runs, the configuration that `Config.from_env` reads is compared with that
+  of the test instance, and the test fails if they differ, e.g. because a setting was added
+  later whose variable the shell sets and the test doesn't;
 - the session's guard (QUALITY-S03) has made sure before any test that the test instance isn't
   the application's.
 
 `setup`'s question is answered by replacing `sys.stdin` with `io.StringIO("yes\n")`, the way a
-user answers it, without replacing `input`. The working directory is a temporary one (the log
-file lands there), and `reset_logging` restores the logging setup. A second case answers the
-exchange list with 401 and expects the exit code of `UnauthorizedError` and one log line
-without traceback.
+user answers it, without replacing `input`. Before `setup`, the table `exchange` holds a record,
+and the test checks that it is gone afterwards; otherwise a `setup` that did nothing would go
+unnoticed. The working directory is a temporary one (the log file lands there), and
+`reset_logging` restores the logging setup. A second case answers the exchange list with 401 and
+expects the exit code of `UnauthorizedError` and one log line without traceback.
+
+Checked on 2026-12-13 by breaking the code: the tests fail if the question is answered with "no",
+if `setup` does nothing, if `fetch` ignores its time frame or its exchange, if the exit code of
+`UnauthorizedError` isn't mapped, if the refusal is logged with its traceback, and if the test
+leaves out the PostgreSQL port of the test instance. The first case takes 20 s locally.
 
 ### 4.5 The guard (QUALITY-T03)
 
@@ -409,4 +418,6 @@ merges it into the global files (`1_constitution.md` 6.4).
 - 16.4 Workflow `nightly.yml`: the *live* job runs `uv run pytest -m live --junitxml=live.xml`;
   the paragraph after the table says that the closing report (`-ra`, QUALITY-S06) lists the
   tests that did not pass, the skipped ones with their reasons, instead of naming `-rs`.
+- Appendix A: rows for the live tests as opt-in, for the rules of the suite as settings without
+  tests of their own, and for the blocked connections of unit tests.
 - No row of "Known limitations" is removed.

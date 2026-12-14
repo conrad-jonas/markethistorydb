@@ -1020,7 +1020,7 @@ which is replaced by `***`.
 
 | File | Content |
 | ---- | ------- |
-| `pyproject.toml` | `[project]` name, version, description, readme, `requires-python`, dependencies; `[project.scripts]`; the dependency groups `dev` and `audit`; pytest markers; coverage settings (branch coverage of `src` and `.github/scripts`, `fail_under = 100`); `[tool.pyright]`; `[build-system]` `uv_build` |
+| `pyproject.toml` | `[project]` name, version, description, readme, `requires-python`, dependencies; `[project.scripts]`; the dependency groups `dev` (the development tools of PACKAGING-S03) and `audit`; pytest settings (chapter QUALITY); coverage settings (branch coverage of `src` and `.github/scripts`, `fail_under = 100`); `[tool.pyright]`; `[build-system]` `uv_build` |
 | `src/markethistorydb/` | the package (src layout) |
 | `README.md` | install, QuestDB settings, CLI and library usage, conventions, errors and exit codes, tests |
 | `.env.example` | the environment variables (chapter CONFIG) |
@@ -1044,7 +1044,7 @@ None besides the known gaps of `3_specs.md` 12.2.
 ## 15 QUALITY: the test suite
 
 The test approach, the levels, the shared fakes and the commands are described in `5_test.md`,
-section 1. Where the guarantees of QUALITY-S01 to S04 are implemented:
+section 1. Where the guarantees of QUALITY-S01 to S09 are implemented:
 
 | Guarantee | Where |
 | --------- | ----- |
@@ -1052,7 +1052,12 @@ section 1. Where the guarantees of QUALITY-S01 to S04 are implemented:
 | coverage gate | `[tool.coverage.run]` (`branch = true`, `source = ["src", ".github/scripts"]`) and `[tool.coverage.report]` (`fail_under = 100`, `exclude_also`) in `pyproject.toml` |
 | the database of the integration tests | `choose_test_database` in `tests/integration_support/database_choice.py` chooses the named instance, a container or a skip; `questdb_config` in `tests/integration/conftest.py` acts on the choice and starts and removes the container (section 16.5) |
 | protection of the application's database | `questdb_config`: for a named instance, compares the resolved addresses of `QUESTDB_TEST_*` and `QUESTDB_*`, calls `pytest.exit(..., returncode=3)` on a match, `pytest.skip` without connection |
-| empty tables per test | `fresh_db` in `tests/integration/conftest.py` runs `setup` before each test |
+| every test on the empty tables of `setup` | `fresh_db` in `tests/integration/conftest.py` lists the tables, drops each that `setup` doesn't create (`_stray_tables`; QuestDB's own are left alone), then runs `setup` |
+| live tests opt-in | `-m 'not live'` in `addopts` (`pyproject.toml`). pytest puts `addopts` before the arguments of the command line, and a later `-m` replaces an earlier one |
+| strict collection, closing report | `strict = true`, one setting of pytest for unknown markers, unknown configuration keys, duplicate parametrisation IDs and passing `xfail` tests; `-ra` in `addopts`, which a later `-r` replaces |
+| warnings | `filterwarnings` in `pyproject.toml`: `error`, then a line per exception with the warning's class, a pattern of its message and a comment naming the feature that removes it. A test allows a warning of its own with `@pytest.mark.filterwarnings` |
+| time limits | pytest-timeout: `timeout = 30` in `pyproject.toml`; `pytest_collection_modifyitems` in `tests/integration/conftest.py` and `tests/live/conftest.py` sets 120 s and 300 s, unless the test, its class or its module declares a limit. On Linux a signal interrupts the test; on Windows a watchdog thread prints the stacks and ends the process |
+| no network in unit tests | two fixtures in `tests/unit/conftest.py` that every unit test uses. `no_network` applies pytest-socket's guard from before the test's other function-scoped fixtures are set up until after they are torn down; the plugin itself is off (`-p no:socket` in `addopts`), since it lifts the guard before the teardown. `no_database_connection` replaces `psycopg.connect` and the `Sender` of `db/io/insert.py` with stand-ins that raise, since both clients connect from native code, which the guard doesn't reach |
 
 ### 15.1 Known limitations
 
@@ -1186,13 +1191,13 @@ step even inside a pipe.
 
 | Job | Environment | Steps |
 | --- | ----------- | ----- |
-| live | `nightly` (gets the token) | `uv run pytest -m live -rs --junitxml=live.xml`; then, also after failed tests (`if: always()`), `uv run python .github/scripts/live_summary.py live.xml >> "$GITHUB_STEP_SUMMARY"`. Skipped when "Skip the live tests" is ticked |
+| live | `nightly` (gets the token) | `uv run pytest -m live --junitxml=live.xml`; then, also after failed tests (`if: always()`), `uv run python .github/scripts/live_summary.py live.xml >> "$GITHUB_STEP_SUMMARY"`. Skipped when "Skip the live tests" is ticked |
 | integration-latest | none | `uv run pytest -m integration` with `QUESTDB_TEST_IMAGE=questdb/questdb:latest`, in a step with `continue-on-error: true`; a failure becomes a warning, as an annotation of the run and in its summary, and the job stays green (CI-S10) |
 | audit | none | as in `ci.yml`, so a new advisory is noticed even without a pull request |
 
-`-rs` lists the skipped tests with their reasons at the end of the job's log; `--junitxml`
-writes the results to `live.xml` in JUnit XML, one entry per test with its outcome and the
-message of a failure or skip.
+The closing report at the end of the job's log (`-ra`, QUALITY-S06) lists the tests that did not
+pass, the skipped ones with their reasons; `--junitxml` writes the results to `live.xml` in JUnit
+XML, one entry per test with its outcome and the message of a failure or skip.
 
 **The live summary.** `live_summary.py` turns `live.xml` into the run's summary page:
 
@@ -1309,3 +1314,6 @@ None.
 | The live tests run nightly with the account's token; tests the account can't run count as "not checked". | Provider changes are noticed within a day, and a refused account must read neither as a failure nor as a pass. | A night with the account refused stays green; only the summary's first line tells it from a checked night. |
 | Dependencies are audited with `pip-audit` on the exported lock, installed from the dependency group `audit`. | It reads a requirements file and uses PyPI's advisory data, without an account; the group puts the tool and its dependencies into `uv.lock` with hashes. | The audit runs on every pull request, every push to `main` and nightly, and a finding fails the job. |
 | GitHub actions are referenced by their full commit SHA; Dependabot proposes the updates. | A tag can be moved to other code, a SHA can't (section 16.6). | One pull request per new version of an action, merged by hand. |
+| Live tests run only when `-m` selects them. | Running the default suite must cost nothing (QA-6). With the exclusion in `addopts`, every `-m` on the command line keeps working, without an option of the suite's own. | `pytest tests/live` without `-m live` runs no test and ends with exit code 5. |
+| The rules of the suite (strict collection, warnings as errors, time limits) are settings of pytest and its plugins, without tests of their own. | Each rule is a setting in `pyproject.toml`, for the longer time limits a few lines in the `conftest.py` of their level, so a change to it shows in the diff. | The rules were checked by hand once. A new warning, e.g. after an upgrade, fails the change that brings it, which fixes it or names it as an exception. |
+| Unit tests can't connect: pytest-socket's guard blocks sockets and name lookups, and stand-ins replace the connections of the two database clients. | A unit test that forgets a fake would otherwise reach the real provider, or the database its configuration names. | A new place in the code that opens a database connection is added to the fixture `no_database_connection`. |
