@@ -1,12 +1,14 @@
 """Fixtures shared by the unit and integration tests"""
 
+from datetime import UTC, date, datetime, time
 import logging
 import pytest
 
+import markethistorydb.fetch.download.download_price_data as download_price_module
 import markethistorydb.fetch.eodhd.request_data as request_data_module
 import markethistorydb.utils.backoff as backoff_module
 from markethistorydb.errors import UserInterruptError
-from tests.fakes import FakeClock, FakeRoutedApi, FakeScriptedApi
+from tests.fakes import FakeClock, FakeRoutedApi, FakeScriptedApi, FakeSeriesApi
 
 
 @pytest.fixture
@@ -56,6 +58,43 @@ def routed_api(monkeypatch) -> FakeRoutedApi:
     fake_routed_api = FakeRoutedApi()
     monkeypatch.setattr(request_data_module.requests, "get", fake_routed_api.get)
     return fake_routed_api
+
+
+@pytest.fixture
+def series_api(monkeypatch) -> FakeSeriesApi:
+    """
+    Puts a fake eodhd.com behind the request layer that serves a fixed daily and minute series per
+    symbol, and pins "now" of the price download to the fake's, so that a test moves both on by
+    setting the fake's *now*.
+
+    "Now" is 2006-01-10 and the series start on 2005-12-15. A new symbol's minute history is
+    requested from 2005-01-01 on, which makes four windows: the first two are empty, and the
+    series crosses the boundary between the third and the fourth, 2005-12-27. The series are short
+    because the minute table has a partition per day, which makes tests with long ones slow.
+
+    :param monkeypatch: pytest fixture used to replace requests.get and the download's datetime
+    :return: The fake, recording every request and taking route overrides
+    """
+    fake_series_api = FakeSeriesApi(first_day=date(2005, 12, 15),
+                                    now=datetime.combine(date(2006, 1, 10), time(15, 30)))
+
+    class PinnedDateTime(datetime):
+        """datetime whose now() is the fake's, in UTC"""
+
+        @classmethod
+        def now(cls, tz=None):
+            """
+            Returns the fake's current time instead of the clock's.
+
+            :param tz: Time zone asked for, which has to be UTC
+            :return: The fake's *now* as an aware datetime in UTC
+            """
+            assert tz is UTC, "now() asked for local time"
+            return cls.combine(fake_series_api.now.date(), fake_series_api.now.time(), tzinfo=UTC)
+
+    monkeypatch.setattr(request_data_module.requests, "get", fake_series_api.get)
+    monkeypatch.setattr(download_price_module, "datetime", PinnedDateTime)
+    return fake_series_api
 
 
 @pytest.fixture

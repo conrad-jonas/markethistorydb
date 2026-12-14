@@ -226,7 +226,9 @@ The step "Summary" of the nightly job *live* (`4_design.md` 16.4) pipes the Mark
   series and the sample fundamentals.
 - **Run 1:** `fetch(symbol_status=ACTIVE, exchange="USA Stocks")` with "now" pinned to day *D*.
   It runs the daily and the minute pass. The minute pass requests each symbol's history from
-  2005 in windows, mostly empty.
+  2005 in windows, mostly empty: the test gives the fake a *D* in 2026 and series that start a few
+  weeks before it, which makes about 65 windows, as in a real fetch. The fixture `series_api` pins
+  "now" to 2006, which makes only four.
 - **Run 2:** the same with "now" on *D* + 1: per symbol, one new daily bar, the minute bars of
   one more day, and the fundamentals replaced again.
 
@@ -277,10 +279,12 @@ The step "Summary" of the nightly job *live* (`4_design.md` 16.4) pipes the Mark
 - **Times and memory are never checked.** They depend on the machine and vary between runs
   on the same machine, so any threshold would make the test flaky. They show the trend on one
   machine, and an order of magnitude elsewhere.
-- **Run time of the test itself:** about 20 s locally, estimated from the integration tests
-  of RUNS (3 symbols in 1 s, two runs in 5 s). It runs in the *integration* job of every pull
-  request, whose 73 tests take about 35 s today. The limit of 120 s per integration test
-  (QUALITY-S08) applies.
+- **Run time of the test itself:** almost 4 min locally and about 1 min in the *integration* job
+  of every pull request, whose 82 tests take 32 to 38 s today. This is estimated (2026-12-13) from
+  RUNS-T16, which replaces the fundamentals of 2 symbols in 4 passes and takes 45 s locally; the
+  baseline replaces those of 10 symbols in 4 passes, and the job runs the suite about four times as
+  fast. That is past the limit of 120 s per integration test, so the test declares a limit of its
+  own, with the reason (QUALITY-S08).
 
 ## 6 Not done
 

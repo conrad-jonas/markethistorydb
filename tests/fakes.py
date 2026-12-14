@@ -1,9 +1,11 @@
 """Test doubles shared by the unit and integration tests"""
 
+from datetime import UTC, date, datetime, time, timedelta
 from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 import json
+import zlib
 
 from markethistorydb.errors import QueryError
 
@@ -154,6 +156,153 @@ class FakeRoutedApi:
         if isinstance(answer, FakeResponse):
             return answer
         return FakeResponse(200, payload=answer)
+
+
+class FakeSeriesApi(FakeRoutedApi):
+    """
+    Stands in for requests.get like FakeRoutedApi, but answers the two price endpoints from a fixed
+    series per symbol, cut to the requested period as eodhd.com cuts it, so that the answers to
+    several runs add up to one series.
+
+    The daily series has a bar per weekday. The minute series has the bars from 23:58 to 00:02 UTC
+    around every midnight, since every window of a minute request ends at a midnight: each window
+    boundary then has bars on both sides and on itself. Both series start on *first_day* and hold
+    the bars whose day or minute is over at *now*, which a test moves on between two runs.
+
+    Suits tests of what several runs or windows store together. Tests that only need a realistic
+    payload per endpoint use FakeRoutedApi instead.
+    """
+
+    # Minutes of a day, counted from 00:00 UTC, that have a bar
+    _MINUTES_OF_DAY = (0, 1, 2, 23 * 60 + 58, 23 * 60 + 59)
+
+    def __init__(self, first_day: date, now: datetime):
+        """
+        Creates the fake with the series of every symbol, whatever its code.
+
+        :param first_day: Day the series start on
+        :param now: Current time, naive and in UTC
+        """
+        super().__init__()
+        self.now = now
+        self._first_day = first_day
+        # URL fragment and position among the matching requests of the request to break
+        self._broken_request: tuple[str, int] | None = None
+        self.override("/eod/", self._answer_daily)
+        self.override("/intraday/", self._answer_intraday)
+
+    def daily_series(self, symbol_code: str) -> list[dict[str, Any]]:
+        """
+        Lists the daily bars that exist at *now*.
+
+        :param symbol_code: Symbol the bars belong to
+        :return: Bars as the provider sends them, oldest first
+        """
+        bars = []
+        for day in self._days():
+            if day.weekday() < 5 and day < self.now.date():
+                prices = self._prices(symbol_code, day.isoformat())
+                bars.append({"date": day.isoformat(), **prices, "adjusted_close": prices["close"] / 2})
+        return bars
+
+    def minute_series(self, symbol_code: str) -> list[dict[str, Any]]:
+        """
+        Lists the minute bars that exist at *now*.
+
+        :param symbol_code: Symbol the bars belong to
+        :return: Bars as the provider sends them, oldest first
+        """
+        bars = []
+        for day in self._days():
+            for minute_of_day in self._MINUTES_OF_DAY:
+                start = datetime.combine(day, time.min) + timedelta(minutes=minute_of_day)
+                if start + timedelta(minutes=1) <= self.now:
+                    bars.append({"timestamp": int(start.replace(tzinfo=UTC).timestamp()), "gmtoffset": 0,
+                                 "datetime": str(start), **self._prices(symbol_code, str(start))})
+        return bars
+
+    def break_request(self, url_fragment: str, number: int):
+        """
+        Makes one request fail: its bars lack their close, which the request layer refuses with a
+        CompatibilityError, without retries.
+
+        :param url_fragment: Part of the request's URL, e.g. "/intraday/MSFT.US"
+        :param number: Position of the request among the matching ones from now on, 1 for the next
+        """
+        self._broken_request = (url_fragment, len(self.urls(url_fragment)) + number)
+
+    def _days(self) -> list[date]:
+        """
+        Lists the days of the series, the current one included.
+
+        :return: Every day from the first one to that of *now*
+        """
+        num_of_days = (self.now.date() - self._first_day).days + 1
+        return [self._first_day + timedelta(days=number) for number in range(num_of_days)]
+
+    @staticmethod
+    def _prices(symbol_code: str, period: str) -> dict[str, Any]:
+        """
+        Derives a bar's prices and volume from its symbol and its day or minute, so that a bar is the
+        same in every answer, and one stored under another symbol or time shows.
+
+        :param symbol_code: Symbol the bar belongs to
+        :param period: Day or minute of the bar
+        :return: Prices and volume under the provider's names
+        """
+        checksum = zlib.crc32(f"{symbol_code} {period}".encode())
+        close = 10 + checksum % 100_000 / 100
+        return {"open": close - 0.25, "high": close + 0.5, "low": close - 0.75, "close": close,
+                "volume": checksum % 1_000_000}
+
+    @staticmethod
+    def _symbol_code(url: str) -> str:
+        """
+        Reads the symbol off the URL of a price request.
+
+        :param url: Requested URL, e.g. "https://eodhd.com/api/eod/AAPL.US?"
+        :return: Symbol code, e.g. "AAPL"
+        """
+        return url.rpartition("/")[2].rpartition(".")[0]
+
+    def _break_if_chosen(self, url: str, bars: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """
+        Takes the close off the bars if the current request is the one to break.
+
+        :param url: URL of the current request, which the list of requests holds already
+        :param bars: Bars that answer the request
+        :return: The bars to answer with
+        """
+        if self._broken_request is None:
+            return bars
+        url_fragment, position = self._broken_request
+        if url_fragment not in url or len(self.urls(url_fragment)) != position:
+            return bars
+        assert bars, "The request to break has no bars, so none can lack its close"
+        return [{name: value for name, value in bar.items() if name != "close"} for bar in bars]
+
+    def _answer_daily(self, url: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        """
+        Answers a request for daily bars.
+
+        :param url: Requested URL
+        :param params: Query parameters; without "from", the whole series is requested
+        :return: Bars from the requested day on, that day included
+        """
+        bars = [bar for bar in self.daily_series(self._symbol_code(url)) if bar["date"] >= params.get("from", "")]
+        return self._break_if_chosen(url, bars)
+
+    def _answer_intraday(self, url: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        """
+        Answers a request for minute bars.
+
+        :param url: Requested URL
+        :param params: Query parameters, with the period in Unix seconds
+        :return: Bars of the requested period, both bounds included, as eodhd.com's are
+        """
+        bars = [bar for bar in self.minute_series(self._symbol_code(url))
+                if int(params["from"]) <= bar["timestamp"] <= int(params["to"])]
+        return self._break_if_chosen(url, bars)
 
 
 class FakeClock:
