@@ -150,8 +150,8 @@ src/markethistorydb/
   - a bug that isn't fixed right away, or that affects behaviour or stored data; or
   - an open question without a decision.
 
-  Other work needs none, e.g. small changes to documents, configuration or CI, bugs found and
-  fixed in the same sitting with no effect on users, and Dependabot's updates.
+  Other work needs none, e.g. small changes to documents, configuration or CI, bugs fixed right
+  away that affect neither behaviour nor stored data, and Dependabot's updates.
 - A pull request without an issue says in its description why the change is made, and carries the
   labels and the milestone (next point) itself.
 - Every issue and pull request gets an assignee, a milestone and labels, where GitHub allows it
